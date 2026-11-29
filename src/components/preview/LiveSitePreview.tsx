@@ -8,6 +8,7 @@ import {
   Mail,
   MapPin,
   Menu as MenuIcon,
+  MessageCircle,
   Monitor,
   Phone,
   Play,
@@ -324,7 +325,8 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
               <div className="flex-1 max-w-md mx-auto bg-[#080A11] border border-white/10 rounded-md px-3 py-1 flex items-center justify-center gap-1.5 text-[11px] font-mono-tech text-slate-400 truncate">
                 <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
                 <span className="truncate">
-                  https://{domainSlug}.fr{activePage.slug === '/' ? '' : activePage.slug}
+                  https://{company.domainName?.trim().replace(/^https?:\/\//, '') || `${domainSlug}.fr`}
+                  {activePage.slug === '/' ? '' : activePage.slug}
                 </span>
               </div>
               <div className="w-10 text-right text-[10px] font-mono-tech text-slate-500">
@@ -350,6 +352,23 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                   background: `radial-gradient(circle, ${graphics.primaryColor}, ${graphics.secondaryColor}, transparent)`,
                 }}
               />
+            )}
+
+            {/* Optional Top Promo Announcement Banner */}
+            {(graphics.promoBannerText?.trim() || hasFeature('promo-popup')) && (
+              <div
+                className="relative z-20 px-3 py-1.5 text-[11px] font-semibold text-center flex items-center justify-center gap-2"
+                style={{
+                  backgroundColor: graphics.primaryColor,
+                  color: isLightColor(graphics.primaryColor) ? '#09090B' : '#FFFFFF',
+                }}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {graphics.promoBannerText?.trim() ||
+                    `Offre spéciale bienvenue chez ${brandDisplay} — Contactez-nous dès aujourd'hui`}
+                </span>
+              </div>
             )}
 
             {/* Simulated Website Header (Adapts to menuStyle + mobile viewport) */}
@@ -573,16 +592,19 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
             <main className="relative z-10">
               {activePage.type === 'accueil' && (
                 <>
-                  {/* HERO SECTION (Adapts to designStyle layoutVariant + mobile) */}
+                  {/* HERO SECTION (Adapts to heroLayout + designStyle layoutVariant + mobile) */}
                   <section className={sectionPadding}>
                     <div
                       className={
                         !isMobileFrame &&
-                        (designInfo?.layoutVariant === 'split' ||
+                        ((graphics.heroLayout || designInfo?.layoutVariant) === 'split' ||
                           designInfo?.layoutVariant === 'brutalist' ||
-                          designInfo?.layoutVariant === 'bento')
+                          designInfo?.layoutVariant === 'bento') &&
+                        graphics.heroLayout !== 'centered' &&
+                        graphics.heroLayout !== 'immersive' &&
+                        graphics.heroLayout !== 'minimal'
                           ? 'grid grid-cols-1 sm:grid-cols-12 gap-6 items-center'
-                          : designInfo?.layoutVariant === 'centered'
+                          : (graphics.heroLayout || designInfo?.layoutVariant) === 'centered'
                           ? 'max-w-xl mx-auto text-center space-y-5'
                           : 'space-y-5'
                       }
@@ -590,24 +612,50 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                       <div
                         className={
                           !isMobileFrame &&
-                          (designInfo?.layoutVariant === 'split' ||
+                          ((graphics.heroLayout || designInfo?.layoutVariant) === 'split' ||
                             designInfo?.layoutVariant === 'brutalist' ||
-                            designInfo?.layoutVariant === 'bento')
+                            designInfo?.layoutVariant === 'bento') &&
+                          graphics.heroLayout !== 'centered' &&
+                          graphics.heroLayout !== 'immersive' &&
+                          graphics.heroLayout !== 'minimal'
                             ? 'sm:col-span-7 space-y-4'
                             : 'space-y-4'
                         }
                       >
-                        <span
-                          className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold tracking-wide uppercase"
-                          style={{
-                            backgroundColor: `${graphics.primaryColor}1E`,
-                            color: graphics.primaryColor,
-                            borderRadius: `${Math.min(999, graphics.borderRadius + 4)}px`,
-                          }}
+                        <div
+                          className={`flex flex-wrap items-center gap-2 ${
+                            (graphics.heroLayout || designInfo?.layoutVariant) === 'centered'
+                              ? 'justify-center'
+                              : ''
+                          }`}
                         >
-                          <Sparkles className="w-3 h-3" />
-                          {sectorDisplay}
-                        </span>
+                          <span
+                            className="inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold tracking-wide uppercase"
+                            style={{
+                              backgroundColor: `${graphics.primaryColor}1E`,
+                              color: graphics.primaryColor,
+                              borderRadius: `${Math.min(999, graphics.borderRadius + 4)}px`,
+                            }}
+                          >
+                            <Sparkles className="w-3 h-3" />
+                            {sectorDisplay}
+                            {company.cityZone?.trim() ? ` • ${company.cityZone.trim()}` : ''}
+                          </span>
+
+                          {(hasFeature('google-reviews') || hasFeature('customer-reviews')) && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-semibold border"
+                              style={{
+                                backgroundColor: cardBg,
+                                borderColor: cardBorder,
+                                borderRadius: `${Math.min(999, graphics.borderRadius + 4)}px`,
+                              }}
+                            >
+                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                              <span>4,9/5 Avis Google</span>
+                            </span>
+                          )}
+                        </div>
 
                         <h1
                           className={`font-bold tracking-tight leading-[1.12] ${
@@ -622,7 +670,9 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                           style={{
                             color: mutedText,
                             marginInline:
-                              designInfo?.layoutVariant === 'centered' ? 'auto' : undefined,
+                              (graphics.heroLayout || designInfo?.layoutVariant) === 'centered'
+                                ? 'auto'
+                                : undefined,
                           }}
                         >
                           {heroDesc}
@@ -630,7 +680,9 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
 
                         <div
                           className={`flex flex-wrap items-center gap-3 pt-1 ${
-                            designInfo?.layoutVariant === 'centered' ? 'justify-center' : ''
+                            (graphics.heroLayout || designInfo?.layoutVariant) === 'centered'
+                              ? 'justify-center'
+                              : ''
                           }`}
                         >
                           <button
@@ -641,6 +693,8 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                                   (p) =>
                                     p.type === 'boutique' ||
                                     p.type === 'reservation' ||
+                                    p.type === 'devis' ||
+                                    p.type === 'carte-menu' ||
                                     p.type === 'services' ||
                                     p.type === 'contact'
                                 ) || config.pages[1];
@@ -649,7 +703,7 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                             className="px-5 py-2.5 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-transform active:scale-95 cursor-pointer"
                             style={primaryButtonStyle}
                           >
-                            <span>{siteTypeInfo.sampleCta}</span>
+                            <span>{company.primaryCtaText?.trim() || siteTypeInfo.sampleCta}</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
 
@@ -672,15 +726,46 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                             </button>
                           )}
                         </div>
+
+                        {company.trustBadges && company.trustBadges.length > 0 && (
+                          <div
+                            className={`flex flex-wrap items-center gap-1.5 pt-1 ${
+                              (graphics.heroLayout || designInfo?.layoutVariant) === 'centered'
+                                ? 'justify-center'
+                                : ''
+                            }`}
+                          >
+                            {company.trustBadges.slice(0, 4).map((badge) => (
+                              <span
+                                key={badge}
+                                className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 border"
+                                style={{
+                                  backgroundColor: cardBg,
+                                  borderColor: cardBorder,
+                                  borderRadius: `${Math.min(8, graphics.borderRadius)}px`,
+                                }}
+                              >
+                                <Check
+                                  className="w-3 h-3 shrink-0"
+                                  style={{ color: graphics.primaryColor }}
+                                />
+                                <span>{badge}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {/* Architectural Visual Showcase Panel */}
+                      {graphics.heroLayout !== 'minimal' && (
                       <div
                         className={
                           !isMobileFrame &&
-                          (designInfo?.layoutVariant === 'split' ||
+                          ((graphics.heroLayout || designInfo?.layoutVariant) === 'split' ||
                             designInfo?.layoutVariant === 'brutalist' ||
-                            designInfo?.layoutVariant === 'bento')
+                            designInfo?.layoutVariant === 'bento') &&
+                          graphics.heroLayout !== 'centered' &&
+                          graphics.heroLayout !== 'immersive'
                             ? 'sm:col-span-5'
                             : 'pt-3'
                         }
@@ -729,7 +814,9 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                               </div>
                               <div className="space-y-1.5">
                                 <div className="text-xs font-medium opacity-90">
-                                  {brandDisplay}
+                                  {company.openingHours?.trim()
+                                    ? `Horaires : ${company.openingHours.trim()}`
+                                    : brandDisplay}
                                 </div>
                                 <div className="text-[11px]" style={{ color: mutedText }}>
                                   Design {designInfo?.name} • {config.pages.length} pages actives
@@ -739,6 +826,7 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                           )}
                         </div>
                       </div>
+                      )}
                     </div>
                   </section>
 
@@ -1147,6 +1235,32 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                 </section>
               )}
             </main>
+
+            {/* Floating WhatsApp & Click-to-Call Widgets inside Simulated Website */}
+            {(hasFeature('whatsapp-button') || hasFeature('click-to-call')) && (
+              <div className="sticky bottom-3 right-3 z-30 flex justify-end px-3 pb-2 pointer-events-none">
+                <div className="flex items-center gap-2 pointer-events-auto">
+                  {hasFeature('click-to-call') && (
+                    <span
+                      className="px-3 py-1.5 rounded-full text-[11px] font-bold shadow-lg flex items-center gap-1.5"
+                      style={{
+                        backgroundColor: graphics.buttonColor,
+                        color: isBtnLight ? '#09090B' : '#FFFFFF',
+                      }}
+                    >
+                      <Phone className="w-3 h-3" />
+                      <span>{company.phone || 'Appeler'}</span>
+                    </span>
+                  )}
+                  {hasFeature('whatsapp-button') && (
+                    <span className="px-3 py-1.5 rounded-full bg-[#25D366] text-slate-950 text-[11px] font-bold shadow-lg flex items-center gap-1.5">
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Simulated Website Footer */}
             <footer

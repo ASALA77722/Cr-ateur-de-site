@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Copy,
   CreditCard,
   Eye,
   FileText,
@@ -21,6 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { formatFullCreationBrief, type BriefMetadata } from '../../shared/briefFormatter';
 import type {
   DesignTemplate,
   FeatureCatalogItem,
@@ -106,11 +108,40 @@ export const AdminPage: React.FC = () => {
   // Internal Note input per entity key (`quote-1`, `order-2`, `client-3`)
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
 
-  // Live Preview Inspection Modal
+  // Live Preview & Full Brief Inspection Modal
   const [inspectedConfig, setInspectedConfig] = useState<{
     title: string;
     data: SiteConfigurationData;
+    meta?: BriefMetadata;
+    initialMode?: 'brief' | 'preview';
   } | null>(null);
+  const [inspectMode, setInspectMode] = useState<'brief' | 'preview'>('brief');
+
+  const copyBriefToClipboard = useCallback(
+    async (data: SiteConfigurationData, meta: BriefMetadata = {}) => {
+      const fullText = formatFullCreationBrief(
+        data,
+        { ...meta, currencySymbol: catalog.settings.currencySymbol },
+        catalog.features
+      );
+      try {
+        await navigator.clipboard.writeText(fullText);
+        showToast(
+          'Cahier des charges complet copié ! Vous pouvez le coller directement pour lancer la création.',
+          'success'
+        );
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = fullText;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Cahier des charges complet copié dans le presse-papiers !', 'success');
+      }
+    },
+    [catalog.features, catalog.settings.currencySymbol, showToast]
+  );
 
   useEffect(() => {
     setEditableTiers(catalog.pricingTiers);
@@ -709,12 +740,34 @@ export const AdminPage: React.FC = () => {
                     onAddNote={() => handleAddInternalNote('quote', q.id)}
                     onDeleteNote={handleDeleteNote}
                     onSave={(payload) => handleUpdateQuote(q.id, payload)}
-                    onInspect={() =>
+                    onCopyBrief={() =>
+                      copyBriefToClipboard(q.configSnapshot, {
+                        reference: q.reference,
+                        projectName: q.projectName,
+                        clientName: q.userName,
+                        clientEmail: q.userEmail,
+                        estimatedPrice: q.finalPrice ?? q.estimatedTotal,
+                        desiredDeadline: q.desiredDeadline,
+                        clientMessage: q.clientMessage,
+                      })
+                    }
+                    onInspect={(mode) => {
+                      setInspectMode(mode);
                       setInspectedConfig({
                         title: `${q.reference} — ${q.projectName}`,
                         data: q.configSnapshot,
-                      })
-                    }
+                        meta: {
+                          reference: q.reference,
+                          projectName: q.projectName,
+                          clientName: q.userName,
+                          clientEmail: q.userEmail,
+                          estimatedPrice: q.finalPrice ?? q.estimatedTotal,
+                          desiredDeadline: q.desiredDeadline,
+                          clientMessage: q.clientMessage,
+                        },
+                        initialMode: mode,
+                      });
+                    }}
                   />
                 ))
               )}
@@ -744,12 +797,30 @@ export const AdminPage: React.FC = () => {
                     onAddNote={() => handleAddInternalNote('order', ord.id)}
                     onDeleteNote={handleDeleteNote}
                     onSave={(payload) => handleUpdateOrder(ord.id, payload)}
-                    onInspect={() =>
+                    onCopyBrief={() =>
+                      copyBriefToClipboard(ord.configSnapshot, {
+                        reference: ord.reference,
+                        projectName: ord.projectName,
+                        clientName: ord.userName,
+                        clientEmail: ord.userEmail,
+                        estimatedPrice: ord.amount,
+                      })
+                    }
+                    onInspect={(mode) => {
+                      setInspectMode(mode);
                       setInspectedConfig({
                         title: `${ord.reference} — ${ord.projectName}`,
                         data: ord.configSnapshot,
-                      })
-                    }
+                        meta: {
+                          reference: ord.reference,
+                          projectName: ord.projectName,
+                          clientName: ord.userName,
+                          clientEmail: ord.userEmail,
+                          estimatedPrice: ord.amount,
+                        },
+                        initialMode: mode,
+                      });
+                    }}
                   />
                 ))
               )}
@@ -883,16 +954,41 @@ export const AdminPage: React.FC = () => {
                           </div>
                         )}
 
-                        <div className="pt-1">
+                        <div className="pt-1 flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() =>
-                              setInspectedConfig({ title: cfg.name, data: cfg.data })
+                              copyBriefToClipboard(cfg.data, {
+                                projectName: cfg.name,
+                                clientName: cfg.userName,
+                                clientEmail: cfg.userEmail,
+                                estimatedPrice: cfg.estimatedTotal,
+                              })
                             }
+                            className="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-xs font-semibold text-emerald-200 inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copier tout le Brief</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInspectMode('brief');
+                              setInspectedConfig({
+                                title: cfg.name,
+                                data: cfg.data,
+                                meta: {
+                                  projectName: cfg.name,
+                                  clientName: cfg.userName,
+                                  clientEmail: cfg.userEmail,
+                                  estimatedPrice: cfg.estimatedTotal,
+                                },
+                              });
+                            }}
                             className="px-3 py-1.5 rounded-lg bg-indigo-500/20 text-xs text-indigo-200 inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>Ouvrir l’aperçu interactif</span>
+                            <span>Dossier & Aperçu</span>
                           </button>
                         </div>
                       </div>
@@ -1546,7 +1642,7 @@ export const AdminPage: React.FC = () => {
         </>
       )}
 
-      {/* LIVE PREVIEW MODAL FOR ADMIN */}
+      {/* FULL BRIEF & LIVE PREVIEW MODAL FOR ADMIN */}
       {inspectedConfig && (
         <div
           className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex flex-col p-3 sm:p-6"
@@ -1556,22 +1652,80 @@ export const AdminPage: React.FC = () => {
             className="max-w-6xl w-full mx-auto flex-1 flex flex-col bg-[#0A0D16] border border-white/15 rounded-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-              <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
-                Inspection Admin : {inspectedConfig.title}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setInspectedConfig(null)}
-                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white flex items-center gap-1 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-                Fermer
-              </button>
+            <div className="px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
+                  {inspectedConfig.title}
+                </h3>
+                <div className="inline-flex rounded-xl bg-[#06080F] p-1 border border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setInspectMode('brief')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                      inspectMode === 'brief'
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Cahier des charges complet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInspectMode('preview')}
+                    className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                      inspectMode === 'preview'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Aperçu visuel live
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyBriefToClipboard(inspectedConfig.data, inspectedConfig.meta || {})
+                  }
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copier tout le Brief (1 clic)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectedConfig(null)}
+                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                  Fermer
+                </button>
+              </div>
             </div>
-            <div className="flex-1 overflow-hidden p-2 sm:p-4">
-              <LiveSitePreview config={inspectedConfig.data} designs={catalog.designs} />
-            </div>
+
+            {inspectMode === 'brief' ? (
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30 text-xs text-emerald-200">
+                  Ce récapitulatif contient <strong>100 % des choix, couleurs, pages, options et textes</strong> remplis par le client. Cliquez sur <strong>« Copier tout le Brief (1 clic) »</strong> en haut à droite puis collez-le directement pour créer son site proprement.
+                </div>
+                <pre className="p-4 sm:p-5 rounded-xl bg-[#06080E] border border-white/10 text-xs text-slate-200 font-mono-tech whitespace-pre-wrap leading-relaxed select-all">
+                  {formatFullCreationBrief(
+                    inspectedConfig.data,
+                    {
+                      ...(inspectedConfig.meta || {}),
+                      currencySymbol: catalog.settings.currencySymbol,
+                    },
+                    catalog.features
+                  )}
+                </pre>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-hidden p-2 sm:p-4">
+                <LiveSitePreview config={inspectedConfig.data} designs={catalog.designs} />
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1592,7 +1746,8 @@ const QuoteAdminCard: React.FC<{
     finalPrice: number | null;
     adminProposalNote: string;
   }) => void;
-  onInspect: () => void;
+  onCopyBrief: () => void;
+  onInspect: (mode: 'brief' | 'preview') => void;
 }> = ({
   quote,
   currencySymbol,
@@ -1602,6 +1757,7 @@ const QuoteAdminCard: React.FC<{
   onAddNote,
   onDeleteNote,
   onSave,
+  onCopyBrief,
   onInspect,
 }) => {
   const [status, setStatus] = useState<QuoteRecord['status']>(quote.status);
@@ -1624,17 +1780,36 @@ const QuoteAdminCard: React.FC<{
             Type : {quote.configSnapshot.siteType} • Style : {quote.configSnapshot.designStyle} •{' '}
             {quote.configSnapshot.pages.length} pages • {quote.configSnapshot.features.length}{' '}
             modules • Délai souhaité : {quote.desiredDeadline || 'Non précisé'}
+            {quote.configSnapshot.company.phone ? ` • Tél : ${quote.configSnapshot.company.phone}` : ''}
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onInspect}
-          className="px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-xs font-semibold text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <Eye className="w-4 h-4" />
-          <span>Voir l’aperçu configuré par le client</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onCopyBrief}
+            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-lg shadow-emerald-950/30"
+          >
+            <Copy className="w-4 h-4" />
+            <span>Copier tout le Brief (prêt à créer)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onInspect('brief')}
+            className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="w-4 h-4 text-emerald-300" />
+            <span>Lire le brief</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onInspect('preview')}
+            className="px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-xs font-semibold text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Eye className="w-4 h-4" />
+            <span>Aperçu</span>
+          </button>
+        </div>
       </div>
 
       {quote.clientMessage && (
@@ -1762,7 +1937,8 @@ const OrderAdminCard: React.FC<{
     stagingUrl: string;
     deliveryNotes: string;
   }) => void;
-  onInspect: () => void;
+  onCopyBrief: () => void;
+  onInspect: (mode: 'brief' | 'preview') => void;
 }> = ({
   order,
   currencySymbol,
@@ -1772,6 +1948,7 @@ const OrderAdminCard: React.FC<{
   onAddNote,
   onDeleteNote,
   onSave,
+  onCopyBrief,
   onInspect,
 }) => {
   const [orderStatus, setOrderStatus] = useState<OrderRecord['orderStatus']>(order.orderStatus);
@@ -1792,14 +1969,32 @@ const OrderAdminCard: React.FC<{
           </span>
           <h3 className="font-display text-xl font-bold text-white mt-0.5">{order.projectName}</h3>
         </div>
-        <button
-          type="button"
-          onClick={onInspect}
-          className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <Eye className="w-4 h-4 text-cyan-400" />
-          <span>Inspecter la configuration</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onCopyBrief}
+            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Copy className="w-4 h-4" />
+            <span>Copier tout le Brief (prêt à créer)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onInspect('brief')}
+            className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <FileText className="w-4 h-4 text-emerald-300" />
+            <span>Lire le brief</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onInspect('preview')}
+            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Eye className="w-4 h-4 text-cyan-400" />
+            <span>Aperçu</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

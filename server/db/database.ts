@@ -275,6 +275,32 @@ export function initDatabase(): void {
       now
     );
   }
+
+  // Sync any newly added website options/features into existing databases without overwriting admin edits
+  const migV3 = db
+    .prepare(`SELECT key FROM app_migrations WHERE key = 'features_v3_expanded_options'`)
+    .get();
+  if (!migV3) {
+    const insertMissingFeat = db.prepare(
+      `INSERT OR IGNORE INTO features_catalog (slug, name, category, description, price, included_in_base, enabled, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    DEFAULT_FEATURES_CATALOG.forEach((f) => {
+      insertMissingFeat.run(
+        f.slug,
+        f.name,
+        f.category,
+        f.description,
+        f.price,
+        f.includedInBase ? 1 : 0,
+        f.enabled ? 1 : 0,
+        f.sortOrder
+      );
+    });
+    db.prepare(
+      `INSERT INTO app_migrations (key, applied_at) VALUES ('features_v3_expanded_options', ?)`
+    ).run(now);
+  }
 }
 
 export function getSiteSettings(): SiteSettings {

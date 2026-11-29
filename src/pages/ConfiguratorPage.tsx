@@ -28,25 +28,35 @@ import {
   X,
 } from 'lucide-react';
 import {
+  applyBusinessPresetToConfig,
   buildPagesFromTypes,
   createDefaultConfiguration,
+  QUICK_BUSINESS_PRESETS,
   SITE_TYPES,
   STANDARD_PAGE_TYPES,
+  SUGGESTED_CTAS,
+  SUGGESTED_GOALS,
+  SUGGESTED_TRUST_BADGES,
 } from '../../shared/defaults';
 import { calculatePriceBreakdown } from '../../shared/pricing';
 import type {
+  AnimationIntensity,
   ButtonShape,
+  CardVisualStyle,
   DesignStyleId,
   FontFamilyId,
   FontSizePreset,
+  HeroLayoutStyle,
   MenuStyle,
   PageTypeId,
+  QuickBusinessPreset,
   QuoteRecord,
   SavedConfiguration,
   SiteConfigurationData,
   SitePageItem,
   SiteTypeId,
   SpacingPreset,
+  ThemeTone,
   UserProfile,
 } from '../../shared/types';
 import { LiveSitePreview, PreviewViewport } from '../components/preview/LiveSitePreview';
@@ -722,13 +732,85 @@ export const ConfiguratorPage: React.FC = () => {
       </div>
 
       {/* Main Split Workspace */}
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 pt-6">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 pt-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
           {/* LEFT PANEL: STEP CONTROLS */}
           <div className="lg:col-span-6 xl:col-span-5 space-y-6">
+            {/* Guided Progress & Anti-Lost Bar */}
+            <div className="p-3.5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-white">
+                  Progression : Étape {step} sur 7 ({Math.round((step / 7) * 100)} %)
+                </span>
+                {step < 7 && (
+                  <button
+                    type="button"
+                    onClick={() => setStep(7)}
+                    className="text-emerald-300 hover:text-emerald-200 font-semibold underline cursor-pointer"
+                  >
+                    Passer directement au devis →
+                  </button>
+                )}
+              </div>
+              <div className="w-full h-2 rounded-full bg-white/[0.06] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-300"
+                  style={{ width: `${Math.round((step / 7) * 100)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Facile & sans stress : choisissez uniquement ce qui vous inspire, tout le reste est déjà pré-réglé pour vous.
+              </p>
+            </div>
+
             {/* ÉTAPE 1 : TYPE DE SITE */}
             {step === 1 && (
               <div className="space-y-5">
+                {/* 1-Click Express Business Starter Packs */}
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/45 via-[#0C101D] to-emerald-950/25 border border-indigo-400/30 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-mono-tech uppercase text-emerald-300 font-bold">
+                        ⚡ Démarrage express en 1 clic
+                      </span>
+                      <h2 className="font-display font-bold text-sm sm:text-base text-white">
+                        Choisissez votre métier, on pré-remplit les meilleures options :
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {QUICK_BUSINESS_PRESETS.map((preset: QuickBusinessPreset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          const nextCfg = applyBusinessPresetToConfig(preset, catalog.designs);
+                          setConfig((prev) => ({
+                            ...nextCfg,
+                            company: {
+                              ...nextCfg.company,
+                              companyName: prev.company.companyName,
+                              contactName: prev.company.contactName,
+                              phone: prev.company.phone,
+                              email: prev.company.email,
+                              address: prev.company.address,
+                              logoUrl: prev.company.logoUrl,
+                              documents: prev.company.documents,
+                            },
+                          }));
+                          showToast(
+                            `Pack « ${preset.label} » chargé ! Couleurs, pages et modules adaptés.`,
+                            'success'
+                          );
+                        }}
+                        className="px-2.5 py-1.5 rounded-xl bg-[#080B14] hover:bg-indigo-600/25 border border-white/12 hover:border-indigo-400/50 text-xs font-medium text-slate-200 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
+                      >
+                        <span>{preset.emoji}</span>
+                        <span>{preset.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
@@ -1214,6 +1296,173 @@ export const ConfiguratorPage: React.FC = () => {
                     </div>
                   </div>
                 </div>
+
+                {/* Options avancées de mise en scène & bandeau d'annonce */}
+                <div className="p-4 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+                    Mise en scène avancée & Bandeau promotionnel
+                  </h2>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-2">
+                      Ambiance générale du site :
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: 'dark', label: 'Sombre Premium', bg: '#0B0F19', txt: '#F8FAFC' },
+                          { id: 'light', label: 'Clair Lumineux', bg: '#F8FAFC', txt: '#0F172A' },
+                          { id: 'mixed', label: 'Mixte Contrasté', bg: '#0E1322', txt: '#F8FAFC' },
+                        ] as { id: ThemeTone; label: string; bg: string; txt: string }[]
+                      ).map((tm) => (
+                        <button
+                          key={tm.id}
+                          type="button"
+                          onClick={() =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              graphics: {
+                                ...prev.graphics,
+                                themeTone: tm.id,
+                                backgroundColor: tm.bg,
+                                textColor: tm.txt,
+                              },
+                            }))
+                          }
+                          className={`py-2 px-2.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                            (config.graphics.themeTone || 'dark') === tm.id
+                              ? 'bg-indigo-600 border-indigo-400 text-white'
+                              : 'bg-[#080A12] border-white/10 text-slate-300'
+                          }`}
+                        >
+                          {tm.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-2">
+                      Disposition du haut d’accueil (Hero) :
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          { id: 'split', label: 'Texte + Image côte à côte' },
+                          { id: 'centered', label: 'Centré grand impact' },
+                          { id: 'immersive', label: 'Plein écran immersif' },
+                          { id: 'minimal', label: 'Épuré direct (sans encart)' },
+                        ] as { id: HeroLayoutStyle; label: string }[]
+                      ).map((hl) => (
+                        <button
+                          key={hl.id}
+                          type="button"
+                          onClick={() =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              graphics: { ...prev.graphics, heroLayout: hl.id },
+                            }))
+                          }
+                          className={`py-2 px-3 rounded-lg text-xs font-medium border text-left cursor-pointer ${
+                            (config.graphics.heroLayout || 'split') === hl.id
+                              ? 'bg-indigo-600 border-indigo-400 text-white'
+                              : 'bg-[#080A12] border-white/10 text-slate-300'
+                          }`}
+                        >
+                          {hl.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-2">
+                        Style des blocs & cartes :
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(
+                          [
+                            { id: 'glass', label: 'Verre dépoli' },
+                            { id: 'bordered', label: 'Bordure fine' },
+                            { id: 'elevated', label: 'Relief ombré' },
+                            { id: 'flat', label: 'Plat minimal' },
+                          ] as { id: CardVisualStyle; label: string }[]
+                        ).map((cs) => (
+                          <button
+                            key={cs.id}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                graphics: { ...prev.graphics, cardStyle: cs.id },
+                              }))
+                            }
+                            className={`py-2 px-2 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                              (config.graphics.cardStyle || 'glass') === cs.id
+                                ? 'bg-indigo-600 border-indigo-400 text-white'
+                                : 'bg-[#080A12] border-white/10 text-slate-300'
+                            }`}
+                          >
+                            {cs.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-2">
+                        Effets & animations :
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {(
+                          [
+                            { id: 'none', label: 'Sobre (aucun)' },
+                            { id: 'subtle', label: 'Fluide discret' },
+                            { id: 'dynamic', label: 'Dynamique' },
+                            { id: 'showcase', label: 'Spectaculaire' },
+                          ] as { id: AnimationIntensity; label: string }[]
+                        ).map((al) => (
+                          <button
+                            key={al.id}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                graphics: { ...prev.graphics, animationLevel: al.id },
+                              }))
+                            }
+                            className={`py-2 px-2 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                              (config.graphics.animationLevel || 'subtle') === al.id
+                                ? 'bg-indigo-600 border-indigo-400 text-white'
+                                : 'bg-[#080A12] border-white/10 text-slate-300'
+                            }`}
+                          >
+                            {al.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Bandeau d’annonce en haut du site (optionnel — visible en direct !)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.graphics.promoBannerText || ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          graphics: { ...prev.graphics, promoBannerText: e.target.value },
+                        }))
+                      }
+                      placeholder="Ex : Devis gratuit sous 24h • -10 % sur votre 1re commande"
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 
@@ -1481,7 +1730,7 @@ export const ConfiguratorPage: React.FC = () => {
               </div>
             )}
 
-            {/* ÉTAPE 6 : IDENTITÉ DE L'ENTREPRISE & DOCUMENTS */}
+            {/* ÉTAPE 6 : IDENTITÉ DE L'ENTREPRISE & BRIEF COMPLET */}
             {step === 6 && (
               <div className="space-y-5">
                 <div>
@@ -1489,15 +1738,19 @@ export const ConfiguratorPage: React.FC = () => {
                     Étape 6 sur 7
                   </span>
                   <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                    Identité de votre entreprise & Médias
+                    Toutes les infos de votre futur site
                   </h1>
                   <p className="text-sm text-slate-400 mt-1">
-                    Vos informations alimentent immédiatement l’aperçu de votre site et votre
-                    dossier de réalisation.
+                    Remplissez simplement ce que vous avez sous la main : plus vous donnez de détails,
+                    plus votre site sera livré clé en main exactement comme vous l’imaginez.
                   </p>
                 </div>
 
+                {/* BLOC 1 : IDENTITÉ & ZONE */}
                 <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h2 className="text-sm font-display font-bold text-white">
+                    1. Votre activité & zone géographique
+                  </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1">
@@ -1518,7 +1771,7 @@ export const ConfiguratorPage: React.FC = () => {
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-300 mb-1">
-                        Secteur d’activité
+                        Secteur / Métier précis
                       </label>
                       <input
                         type="text"
@@ -1529,7 +1782,7 @@ export const ConfiguratorPage: React.FC = () => {
                             company: { ...prev.company, sector: e.target.value },
                           }))
                         }
-                        placeholder="Ex : Architecture intérieure, Restauration..."
+                        placeholder="Ex : Plombier chauffagiste, Pizzeria, Salon..."
                         className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                       />
                     </div>
@@ -1537,8 +1790,46 @@ export const ConfiguratorPage: React.FC = () => {
 
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Titre d’accroche souhaité en page d’accueil
+                      Ville principale & zone d’intervention (important pour ressortir sur Google)
                     </label>
+                    <input
+                      type="text"
+                      value={config.company.cityZone || ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          company: { ...prev.company, cityZone: e.target.value },
+                        }))
+                      }
+                      placeholder="Ex : Toulouse et 30 km autour / Toute la France"
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs font-medium text-slate-300">
+                        Phrase d’accroche en haut du site
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ideas = [
+                            `Votre référence en ${config.company.sector || 'qualité'} ${config.company.cityZone ? `à ${config.company.cityZone}` : 'près de chez vous'}.`,
+                            'Un savoir-faire exigeant, des résultats concrets et un accompagnement réactif.',
+                            'Qualité professionnelle, transparence totale et prise en charge rapide.',
+                          ];
+                          const pick = ideas[Math.floor(Math.random() * ideas.length)];
+                          setConfig((prev) => ({
+                            ...prev,
+                            company: { ...prev.company, tagline: pick },
+                          }));
+                        }}
+                        className="text-[11px] text-indigo-300 hover:text-white underline cursor-pointer"
+                      >
+                        ✨ Me suggérer une accroche
+                      </button>
+                    </div>
                     <input
                       type="text"
                       value={config.company.tagline}
@@ -1548,14 +1839,14 @@ export const ConfiguratorPage: React.FC = () => {
                           company: { ...prev.company, tagline: e.target.value },
                         }))
                       }
-                      placeholder="Ex : L’excellence artisanale au service de vos espaces."
+                      placeholder="Ex : Travaux soignés, délais tenus et devis gratuit sous 24h."
                       className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Description de votre activité & objectifs
+                      Présentation rapide de votre entreprise & clientèle
                     </label>
                     <textarea
                       rows={3}
@@ -1566,7 +1857,7 @@ export const ConfiguratorPage: React.FC = () => {
                           company: { ...prev.company, description: e.target.value },
                         }))
                       }
-                      placeholder="Présentez votre entreprise, votre clientèle cible et vos attentes..."
+                      placeholder="Expliquez en quelques mots ce que vous faites, depuis quand, et ce qui vous différencie..."
                       className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                     />
                   </div>
@@ -1574,7 +1865,7 @@ export const ConfiguratorPage: React.FC = () => {
                   {/* Upload Logo */}
                   <div className="pt-1">
                     <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Logo de l’entreprise (affiché en direct dans l’aperçu)
+                      Votre logo (si vous en avez déjà un)
                     </label>
                     <div className="flex flex-wrap items-center gap-3">
                       {config.company.logoUrl && (
@@ -1605,7 +1896,7 @@ export const ConfiguratorPage: React.FC = () => {
                         ) : (
                           <Upload className="w-4 h-4 text-indigo-400" />
                         )}
-                        <span>Importer un logo (PNG, SVG, JPG, WEBP)</span>
+                        <span>Importer mon logo (PNG, SVG, JPG, WEBP)</span>
                         <input
                           type="file"
                           accept=".png,.jpg,.jpeg,.svg,.webp,.gif"
@@ -1617,15 +1908,179 @@ export const ConfiguratorPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Coordonnées & Réseaux sociaux */}
+                {/* BLOC 2 : CE QUE VOTRE SITE DOIT VENDRE & METTRE EN AVANT */}
                 <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
                   <h2 className="text-sm font-display font-bold text-white">
-                    Coordonnées & Réseaux sociaux
+                    2. Vos offres, objectif commercial & arguments clients
+                  </h2>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-2">
+                      Quel est le but n°1 de votre site ? (cliquez)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SUGGESTED_GOALS.map((goal) => {
+                        const active = config.company.mainGoal === goal;
+                        return (
+                          <button
+                            key={goal}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, mainGoal: goal },
+                              }))
+                            }
+                            className={`px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${
+                              active
+                                ? 'bg-indigo-600 border-indigo-400 text-white'
+                                : 'bg-[#080A12] border-white/10 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            {goal}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      Texte du bouton principal du site (visible en direct dans l’aperçu)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5 mb-2">
+                      {SUGGESTED_CTAS.map((cta) => (
+                        <button
+                          key={cta}
+                          type="button"
+                          onClick={() =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              company: { ...prev.company, primaryCtaText: cta },
+                            }))
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-[11px] border cursor-pointer ${
+                            config.company.primaryCtaText === cta
+                              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 font-semibold'
+                              : 'bg-[#080A12] border-white/10 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {cta}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={config.company.primaryCtaText || ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          company: { ...prev.company, primaryCtaText: e.target.value },
+                        }))
+                      }
+                      placeholder="Ou écrivez votre propre bouton (ex : Réserver ma table)"
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Vos prestations, formules ou produits phares (avec vos prix si vous voulez les afficher)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={config.company.keyServices || ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          company: { ...prev.company, keyServices: e.target.value },
+                        }))
+                      }
+                      placeholder="Ex : Coupe + Barbe 25€, Coloration 45€ / Ou : Dépannage urgent, Installation climatisation, Entretien annuel..."
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-2">
+                      Vos points forts & garanties à afficher sur le site (cochez tout ce qui vous correspond)
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SUGGESTED_TRUST_BADGES.map((badge) => {
+                        const current = config.company.trustBadges || [];
+                        const active = current.includes(badge);
+                        return (
+                          <button
+                            key={badge}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => {
+                                const list = prev.company.trustBadges || [];
+                                const next = list.includes(badge)
+                                  ? list.filter((b) => b !== badge)
+                                  : [...list, badge];
+                                return {
+                                  ...prev,
+                                  company: { ...prev.company, trustBadges: next },
+                                };
+                              })
+                            }
+                            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1.5 cursor-pointer ${
+                              active
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                                : 'bg-[#080A12] border-white/10 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {active && <Check className="w-3 h-3 text-emerald-400" />}
+                            <span>{badge}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                      Ton souhaité pour les textes de votre site :
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        'Professionnel & rassurant',
+                        'Chaleureux & humain',
+                        'Haut de gamme & prestigieux',
+                        'Dynamique & vendeur',
+                      ].map((tone) => (
+                        <button
+                          key={tone}
+                          type="button"
+                          onClick={() =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              company: { ...prev.company, toneOfVoice: tone },
+                            }))
+                          }
+                          className={`py-2 px-3 rounded-lg text-xs font-medium border text-left cursor-pointer ${
+                            (config.company.toneOfVoice || 'Professionnel & rassurant') === tone
+                              ? 'bg-indigo-600 border-indigo-400 text-white'
+                              : 'bg-[#080A12] border-white/10 text-slate-300'
+                          }`}
+                        >
+                          {tone}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* BLOC 3 : COORDONNÉES, HORAIRES, WHATSAPP & RÉSEAUX */}
+                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h2 className="text-sm font-display font-bold text-white">
+                    3. Coordonnées, Horaires & Réseaux sociaux
                   </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">
-                        Nom du contact référent
+                        Votre prénom & nom
                       </label>
                       <input
                         type="text"
@@ -1657,7 +2112,7 @@ export const ConfiguratorPage: React.FC = () => {
                     </div>
                     <div>
                       <label className="block text-xs text-slate-400 mb-1">
-                        Numéro de téléphone
+                        Téléphone affiché sur le site
                       </label>
                       <input
                         type="tel"
@@ -1668,7 +2123,24 @@ export const ConfiguratorPage: React.FC = () => {
                             company: { ...prev.company, phone: e.target.value },
                           }))
                         }
-                        placeholder="+33 6 00 00 00 00"
+                        placeholder="06 00 00 00 00"
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">
+                        Numéro WhatsApp (si bouton WhatsApp souhaité)
+                      </label>
+                      <input
+                        type="tel"
+                        value={config.company.whatsapp || ''}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            company: { ...prev.company, whatsapp: e.target.value },
+                          }))
+                        }
+                        placeholder="06 00 00 00 00"
                         className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
                       />
                     </div>
@@ -1687,9 +2159,26 @@ export const ConfiguratorPage: React.FC = () => {
                         className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
                       />
                     </div>
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">
+                        Horaires d’ouverture
+                      </label>
+                      <input
+                        type="text"
+                        value={config.company.openingHours || ''}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            company: { ...prev.company, openingHours: e.target.value },
+                          }))
+                        }
+                        placeholder="Ex : Lun–Sam 9h–19h"
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                      />
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <input
                       type="text"
                       value={config.company.socials.instagram}
@@ -1702,7 +2191,37 @@ export const ConfiguratorPage: React.FC = () => {
                           },
                         }))
                       }
-                      placeholder="Lien ou @ Instagram"
+                      placeholder="Instagram (@votrecompte ou lien)"
+                      className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={config.company.socials.tiktok || ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          company: {
+                            ...prev.company,
+                            socials: { ...prev.company.socials, tiktok: e.target.value },
+                          },
+                        }))
+                      }
+                      placeholder="TikTok (@votrecompte ou lien)"
+                      className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                    />
+                    <input
+                      type="text"
+                      value={config.company.socials.googleMapsUrl || ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          company: {
+                            ...prev.company,
+                            socials: { ...prev.company.socials, googleMapsUrl: e.target.value },
+                          },
+                        }))
+                      }
+                      placeholder="Lien Fiche Google / Google Maps (pour vos avis)"
                       className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
                     />
                     <input
@@ -1734,6 +2253,115 @@ export const ConfiguratorPage: React.FC = () => {
                       }
                       placeholder="Lien Facebook / Autre"
                       className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                {/* BLOC 4 : NOM DE DOMAINE, TEXTES/PHOTOS CLÉ EN MAIN & INSPIRATIONS */}
+                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h2 className="text-sm font-display font-bold text-white">
+                    4. Nom de domaine, textes/photos & sites d’inspiration
+                  </h2>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Nom de domaine souhaité (adresse du site)
+                      </label>
+                      <input
+                        type="text"
+                        value={config.company.domainName || ''}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            company: { ...prev.company, domainName: e.target.value },
+                          }))
+                        }
+                        placeholder="Ex : www.mon-entreprise.fr"
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Avez-vous déjà ce nom de domaine ?
+                      </label>
+                      <select
+                        value={config.company.domainStatus || 'need_new'}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            company: {
+                              ...prev.company,
+                              domainStatus: e.target.value as 'need_new' | 'already_have' | 'unsure',
+                            },
+                          }))
+                        }
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
+                      >
+                        <option value="need_new">Non, je souhaite que vous le créiez pour moi</option>
+                        <option value="already_have">Oui, je possède déjà mon nom de domaine</option>
+                        <option value="unsure">Je ne sais pas, conseillez-moi</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1.5">
+                      Comment souhaitez-vous gérer les textes et les photos du site ?
+                    </label>
+                    <div className="grid grid-cols-1 gap-2">
+                      {(
+                        [
+                          {
+                            id: 'need_all_turnkey',
+                            label: 'Clé en main 100 % : rédigez tous mes textes et choisissez de belles photos pro pour moi',
+                          },
+                          {
+                            id: 'need_help_texts',
+                            label: 'Je donne quelques infos/photos et vous améliorez tout proprement',
+                          },
+                          {
+                            id: 'have_all',
+                            label: 'Je fournis moi-même tous mes textes et mes propres photos',
+                          },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              company: { ...prev.company, contentReadiness: opt.id },
+                            }))
+                          }
+                          className={`py-2.5 px-3.5 rounded-xl text-xs font-medium border text-left cursor-pointer ${
+                            (config.company.contentReadiness || 'need_help_texts') === opt.id
+                              ? 'bg-indigo-600 border-indigo-400 text-white'
+                              : 'bg-[#080A12] border-white/10 text-slate-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Sites exemples que vous aimez (concurrents, inspirations — optionnel)
+                    </label>
+                    <input
+                      type="text"
+                      value={config.company.referenceUrls || ''}
+                      onChange={(e) =>
+                        setConfig((prev) => ({
+                          ...prev,
+                          company: { ...prev.company, referenceUrls: e.target.value },
+                        }))
+                      }
+                      placeholder="Ex : j'aime bien le style de apple.com ou tel concurrent..."
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
                     />
                   </div>
                 </div>
