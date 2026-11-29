@@ -488,6 +488,32 @@ export function initDatabase(): void {
       `INSERT INTO app_migrations (key, applied_at) VALUES ('owner_kraken_setup_v6', ?)`
     ).run(now);
   }
+
+  // Migration v7: Pre-configure owner's Kraken USDC deposit address (0x754c9e32aad69EcB875f6818d1d98F0D3cD33f74)
+  const krakenWalletMig = db
+    .prepare(`SELECT key FROM app_migrations WHERE key = 'kraken_wallet_configured_v7'`)
+    .get();
+  if (!krakenWalletMig) {
+    const cur = getSiteSettings();
+    const updatedSettings: SiteSettings = {
+      ...cur,
+      paymentCryptoEnabled: true,
+      paymentCryptoAsset: cur.paymentCryptoAddress?.trim() ? cur.paymentCryptoAsset : 'USDC',
+      paymentCryptoNetwork: cur.paymentCryptoAddress?.trim()
+        ? cur.paymentCryptoNetwork
+        : 'Polygon',
+      paymentCryptoAddress: cur.paymentCryptoAddress?.trim()
+        ? cur.paymentCryptoAddress
+        : '0x754c9e32aad69EcB875f6818d1d98F0D3cD33f74',
+    };
+    db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
+      JSON.stringify(updatedSettings),
+      now
+    );
+    db.prepare(
+      `INSERT INTO app_migrations (key, applied_at) VALUES ('kraken_wallet_configured_v7', ?)`
+    ).run(now);
+  }
 }
 
 export function getSiteSettings(): SiteSettings {

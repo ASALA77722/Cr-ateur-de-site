@@ -35,11 +35,12 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   paymentSepaBic: '',
   paymentSepaBeneficiary: '',
   paymentCryptoEnabled: true,
-  paymentCryptoAsset: 'USDC / EURC / BTC / ETH',
-  paymentCryptoNetwork: 'Solana, Polygon, ERC-20 ou Bitcoin',
-  paymentCryptoAddress: '',
+  paymentCryptoAsset: 'USDC',
+  paymentCryptoNetwork: 'Polygon',
+  paymentCryptoAddress: '0x754c9e32aad69EcB875f6818d1d98F0D3cD33f74',
   paymentInstructionsNote:
-    'Règlement simple en Euros par Carte Bancaire (aucun compte ni portefeuille crypto requis pour le client). Le virement bancaire et le règlement en crypto-actifs sont également disponibles en option.',
+    'Règlement simple en Euros par Carte Bancaire (aucun compte ni portefeuille crypto requis pour le client). Le virement bancaire et le règlement en crypto-actifs (USDC) sont également disponibles en option.',
+  nowpaymentsApiKey: '',
 };
 
 export const SITE_TYPES: SiteTypeDefinition[] = [

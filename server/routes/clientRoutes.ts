@@ -10,6 +10,10 @@ import {
 } from '../db/database';
 import { createStripeCheckoutSession, getStripeStatus } from '../services/stripeService';
 import {
+  createNowPaymentsInvoice,
+  isNowPaymentsConfigured,
+} from '../services/nowpaymentsService';
+import {
   triggerOrderNotification,
   triggerQuoteNotification,
 } from '../services/notificationService';
@@ -622,6 +626,26 @@ clientRouter.post('/orders/:id/checkout', requireAuth, async (req, res) => {
       ).run(session.id, nowIso, orderRow.id);
 
       res.json({ checkoutUrl: session.url, sessionId: session.id, mode: 'stripe' });
+      return;
+    }
+
+    if (isNowPaymentsConfigured()) {
+      const originHeader = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+      const baseUrl = process.env.PUBLIC_BASE_URL?.trim() || originHeader;
+
+      const invoice = await createNowPaymentsInvoice({
+        orderReference: orderRow.reference,
+        projectName: orderRow.project_name,
+        amountEuros: orderRow.amount,
+        successUrl: `${baseUrl}/espace-client?tab=orders&payment=success&order=${orderRow.reference}`,
+        cancelUrl: `${baseUrl}/espace-client?tab=orders&payment=cancelled&order=${orderRow.reference}`,
+      });
+
+      db.prepare(
+        `UPDATE orders SET payment_status = 'awaiting_payment', updated_at = ? WHERE id = ?`
+      ).run(nowIso, orderRow.id);
+
+      res.json({ checkoutUrl: invoice.url, sessionId: invoice.id, mode: 'nowpayments' });
       return;
     }
 

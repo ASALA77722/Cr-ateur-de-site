@@ -1610,10 +1610,27 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
                     <div>
                       <label className="block text-xs text-slate-300 mb-1">
-                        Lien global de paiement Carte Bancaire / Apple Pay (optionnel si Stripe API actif ou lien par commande)
+                        Clé API NOWPayments (facture CB auto au montant exact → votre Kraken)
+                      </label>
+                      <input
+                        type="password"
+                        value={editableSettings.nowpaymentsApiKey || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            nowpaymentsApiKey: e.target.value,
+                          }))
+                        }
+                        placeholder="Collez votre API Key NOWPayments..."
+                        className="w-full rounded-xl bg-[#080A12] border border-emerald-400/30 px-3.5 py-2 text-sm text-white font-mono-tech"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Ou lien global de paiement Carte Bancaire / Apple Pay
                       </label>
                       <input
                         type="url"
