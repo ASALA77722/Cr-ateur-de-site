@@ -405,7 +405,8 @@ export const AdminPage: React.FC = () => {
         body: JSON.stringify(editableSettings),
       });
       await refreshCatalog();
-      showToast('Contenus de la plateforme mis à jour.', 'success');
+      await loadAdminOverview();
+      showToast('Paramètres et moyens de paiement enregistrés avec succès.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur sauvegarde contenus.', 'error');
     } finally {
@@ -1610,6 +1611,28 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
 
+                  {/* Live / Test Stripe Status Indicator */}
+                  {overview?.stripeStatus && (
+                    <div
+                      className={`p-3.5 rounded-xl border text-xs flex items-center justify-between gap-3 ${
+                        overview.stripeStatus.mode === 'live'
+                          ? 'bg-emerald-500/10 border-emerald-400/35 text-emerald-200'
+                          : overview.stripeStatus.mode === 'test'
+                          ? 'bg-amber-500/10 border-amber-400/35 text-amber-200'
+                          : 'bg-white/[0.03] border-white/10 text-slate-400'
+                      }`}
+                    >
+                      <span>
+                        {overview.stripeStatus.mode === 'live' &&
+                          '✅ Stripe est actif en MODE PRODUCTION RÉEL (sk_live_...) : vos clients règlent réellement par Carte Bancaire & Apple Pay.'}
+                        {overview.stripeStatus.mode === 'test' &&
+                          '⚠️ Stripe est actuellement en MODE TEST (sk_test_...) : aucun argent réel n’est débité. Activez votre compte dans Stripe pour obtenir votre clé sk_live_... !'}
+                        {overview.stripeStatus.mode === 'unconfigured' &&
+                          'ℹ️ Collez votre clé secrète Stripe (sk_live_...) ci-dessous puis cliquez sur Enregistrer pour activer le paiement Carte Bancaire.'}
+                      </span>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                     <div>
                       <label className="block text-xs text-slate-300 mb-1">
@@ -1621,7 +1644,7 @@ export const AdminPage: React.FC = () => {
                         onChange={(e) =>
                           setEditableSettings((s) => ({
                             ...s,
-                            stripeSecretKey: e.target.value,
+                            stripeSecretKey: e.target.value.replace(/\\/g, '').trim(),
                           }))
                         }
                         placeholder="sk_live_..."
