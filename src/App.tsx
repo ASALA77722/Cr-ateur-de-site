@@ -1,0 +1,74 @@
+import React, { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { PlatformProvider } from './context/PlatformContext';
+import { Navbar } from './components/Navbar';
+import { Footer } from './components/Footer';
+import { HomePage } from './pages/HomePage';
+
+const ConfiguratorPage = lazy(() =>
+  import('./pages/ConfiguratorPage').then((m) => ({ default: m.ConfiguratorPage }))
+);
+const AuthPage = lazy(() =>
+  import('./pages/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const ClientPortalPage = lazy(() =>
+  import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage }))
+);
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
+
+const ScrollManager: React.FC = () => {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (!hash) {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [pathname, hash]);
+  return null;
+};
+
+const PageLoader: React.FC = () => (
+  <div className="min-h-[60vh] flex items-center justify-center">
+    <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
+  </div>
+);
+
+const AppLayout: React.FC = () => {
+  const location = useLocation();
+  const isStudioConfigurator = location.pathname.startsWith('/configurateur');
+
+  return (
+    <div className="min-h-dvh flex flex-col bg-[#07080D] text-[#F4F6FB]">
+      <ScrollManager />
+      <Navbar />
+      <main className="flex-1">
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/configurateur" element={<ConfiguratorPage />} />
+            <Route path="/connexion" element={<AuthPage />} />
+            <Route path="/inscription" element={<AuthPage />} />
+            <Route path="/espace-client" element={<ClientPortalPage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </main>
+      {!isStudioConfigurator && <Footer />}
+    </div>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
+      <PlatformProvider>
+        <AppLayout />
+      </PlatformProvider>
+    </BrowserRouter>
+  );
+};
+
+export default App;

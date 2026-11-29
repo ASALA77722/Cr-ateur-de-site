@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+    --font-display: 'Space Grotesk Variable', 'Space Grotesk', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    background-color: #07080d;
+    color: #f4f6fb;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: hidden;
+    min-height: 100dvh;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Font families selectable inside the live configurator */
+.cfg-font-inter {
+  font-family: 'Inter Variable', 'Inter', sans-serif;
+}
+.cfg-font-jakarta {
+  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', sans-serif;
+}
+.cfg-font-space {
+  font-family: 'Space Grotesk Variable', 'Space Grotesk', sans-serif;
+}
+.cfg-font-syne {
+  font-family: 'Syne Variable', 'Syne', sans-serif;
+}
+.cfg-font-playfair {
+  font-family: 'Playfair Display Variable', 'Playfair Display', Georgia, serif;
+}
+.cfg-font-cormorant {
+  font-family: 'Cormorant Garamond Variable', 'Cormorant Garamond', Georgia, serif;
+}
+.cfg-font-dmsans {
+  font-family: 'DM Sans Variable', 'DM Sans', sans-serif;
+}
+.cfg-font-mono {
+  font-family: 'JetBrains Mono Variable', 'JetBrains Mono', monospace;
+}
+
+/* Architectural subtle background grid */
+.bg-architectural-grid {
+  background-size: 56px 56px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+}
+
+.glass-panel {
+  background: linear-gradient(180deg, rgba(20, 24, 38, 0.78) 0%, rgba(12, 15, 24, 0.88) 100%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(7, 8, 13, 0.8);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.38);
+}
+
+@keyframes pulseSlow {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+.animate-pulse-slow {
+  animation: pulseSlow 6s ease-in-out infinite;
+}

@@ -1,0 +1,320 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  DEFAULT_DESIGN_TEMPLATES,
+  DEFAULT_FAQ_ITEMS,
+  DEFAULT_FEATURES_CATALOG,
+  DEFAULT_PRICING_TIERS,
+  DEFAULT_SHOWCASE_PROJECTS,
+  DEFAULT_SITE_SETTINGS,
+} from '../../shared/defaults';
+import type {
+  DesignTemplate,
+  FaqItem,
+  FeatureCatalogItem,
+  PricingTier,
+  ShowcaseProject,
+  SiteSettings,
+} from '../../shared/types';
+
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+const DB_PATH = path.join(DATA_DIR, 'platform.sqlite');
+export const db = new DatabaseSync(DB_PATH);
+
+export function initDatabase(): void {
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+
+    CREATE TABLE IF NOT EXISTS site_settings (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      data_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS pricing_tiers (
+      slug TEXT PRIMARY KEY,
+      data_json TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS features_catalog (
+      slug TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      description TEXT NOT NULL,
+      price REAL NOT NULL DEFAULT 0,
+      included_in_base INTEGER NOT NULL DEFAULT 0,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS design_templates (
+      id TEXT PRIMARY KEY,
+      data_json TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS faq_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      question TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS showcase_projects (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      data_json TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      company_name TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'client' CHECK (role IN ('client', 'admin')),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS configurations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'quoted', 'ordered')),
+      data_json TEXT NOT NULL,
+      estimated_total REAL NOT NULL DEFAULT 0,
+      recommended_tier TEXT NOT NULL DEFAULT 'essentiel',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS quotes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reference TEXT NOT NULL UNIQUE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      configuration_id INTEGER NOT NULL REFERENCES configurations(id) ON DELETE CASCADE,
+      project_name TEXT NOT NULL,
+      config_snapshot_json TEXT NOT NULL,
+      estimated_total REAL NOT NULL DEFAULT 0,
+      final_price REAL,
+      client_message TEXT NOT NULL DEFAULT '',
+      desired_deadline TEXT NOT NULL DEFAULT '',
+      admin_proposal_note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'reviewing', 'sent', 'accepted', 'declined')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reference TEXT NOT NULL UNIQUE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      quote_id INTEGER NOT NULL REFERENCES quotes(id) ON DELETE CASCADE,
+      configuration_id INTEGER NOT NULL REFERENCES configurations(id) ON DELETE CASCADE,
+      project_name TEXT NOT NULL,
+      config_snapshot_json TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      order_status TEXT NOT NULL DEFAULT 'awaiting_kickoff',
+      payment_status TEXT NOT NULL DEFAULT 'unconfigured_pending',
+      progress_percent INTEGER NOT NULL DEFAULT 10,
+      staging_url TEXT NOT NULL DEFAULT '',
+      delivery_notes TEXT NOT NULL DEFAULT '',
+      stripe_session_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS internal_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL CHECK (entity_type IN ('quote', 'order', 'client')),
+      entity_id INTEGER NOT NULL,
+      author_name TEXT NOT NULL,
+      content TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS activity_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      action_type TEXT NOT NULL,
+      title TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      entity_ref TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  const now = new Date().toISOString();
+
+  // Seed Site Settings
+  const settingsRow = db.prepare(`SELECT id FROM site_settings WHERE id = 1`).get();
+  if (!settingsRow) {
+    db.prepare(`INSERT INTO site_settings (id, data_json, updated_at) VALUES (1, ?, ?)`).run(
+      JSON.stringify(DEFAULT_SITE_SETTINGS),
+      now
+    );
+  }
+
+  // Seed Pricing Tiers
+  const tierCount = (db.prepare(`SELECT COUNT(*) as c FROM pricing_tiers`).get() as { c: number }).c;
+  if (tierCount === 0) {
+    const stmt = db.prepare(
+      `INSERT INTO pricing_tiers (slug, data_json, sort_order) VALUES (?, ?, ?)`
+    );
+    DEFAULT_PRICING_TIERS.forEach((tier, index) => {
+      stmt.run(tier.slug, JSON.stringify(tier), index + 1);
+    });
+  }
+
+  // Seed Features Catalog
+  const featCount = (db.prepare(`SELECT COUNT(*) as c FROM features_catalog`).get() as { c: number }).c;
+  if (featCount === 0) {
+    const stmt = db.prepare(
+      `INSERT INTO features_catalog (slug, name, category, description, price, included_in_base, enabled, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    DEFAULT_FEATURES_CATALOG.forEach((f) => {
+      stmt.run(
+        f.slug,
+        f.name,
+        f.category,
+        f.description,
+        f.price,
+        f.includedInBase ? 1 : 0,
+        f.enabled ? 1 : 0,
+        f.sortOrder
+      );
+    });
+  }
+
+  // Seed Design Templates
+  const designCount = (db.prepare(`SELECT COUNT(*) as c FROM design_templates`).get() as { c: number }).c;
+  if (designCount === 0) {
+    const stmt = db.prepare(
+      `INSERT INTO design_templates (id, data_json, sort_order) VALUES (?, ?, ?)`
+    );
+    DEFAULT_DESIGN_TEMPLATES.forEach((design, idx) => {
+      stmt.run(design.id, JSON.stringify(design), idx + 1);
+    });
+  }
+
+  // Seed FAQs
+  const faqCount = (db.prepare(`SELECT COUNT(*) as c FROM faq_items`).get() as { c: number }).c;
+  if (faqCount === 0) {
+    const stmt = db.prepare(
+      `INSERT INTO faq_items (question, answer, sort_order) VALUES (?, ?, ?)`
+    );
+    DEFAULT_FAQ_ITEMS.forEach((faq) => {
+      stmt.run(faq.question, faq.answer, faq.sortOrder);
+    });
+  }
+
+  // Seed Showcase Projects
+  const showcaseCount = (db.prepare(`SELECT COUNT(*) as c FROM showcase_projects`).get() as { c: number }).c;
+  if (showcaseCount === 0) {
+    const stmt = db.prepare(
+      `INSERT INTO showcase_projects (data_json, sort_order) VALUES (?, ?)`
+    );
+    DEFAULT_SHOWCASE_PROJECTS.forEach((proj, idx) => {
+      stmt.run(JSON.stringify(proj), idx + 1);
+    });
+  }
+}
+
+export function getSiteSettings(): SiteSettings {
+  const row = db.prepare(`SELECT data_json FROM site_settings WHERE id = 1`).get() as
+    | { data_json: string }
+    | undefined;
+  if (!row) return DEFAULT_SITE_SETTINGS;
+  return { ...DEFAULT_SITE_SETTINGS, ...JSON.parse(row.data_json) };
+}
+
+export function getPricingTiers(): PricingTier[] {
+  const rows = db
+    .prepare(`SELECT data_json FROM pricing_tiers ORDER BY sort_order ASC`)
+    .all() as { data_json: string }[];
+  return rows.map((r) => JSON.parse(r.data_json) as PricingTier);
+}
+
+export function getFeaturesCatalog(): FeatureCatalogItem[] {
+  const rows = db
+    .prepare(`SELECT * FROM features_catalog ORDER BY sort_order ASC, name ASC`)
+    .all() as {
+    slug: string;
+    name: string;
+    category: FeatureCatalogItem['category'];
+    description: string;
+    price: number;
+    included_in_base: number;
+    enabled: number;
+    sort_order: number;
+  }[];
+  return rows.map((r) => ({
+    slug: r.slug,
+    name: r.name,
+    category: r.category,
+    description: r.description,
+    price: r.price,
+    includedInBase: Boolean(r.included_in_base),
+    enabled: Boolean(r.enabled),
+    sortOrder: r.sort_order,
+  }));
+}
+
+export function getDesignTemplates(): DesignTemplate[] {
+  const rows = db
+    .prepare(`SELECT data_json FROM design_templates ORDER BY sort_order ASC`)
+    .all() as { data_json: string }[];
+  return rows.map((r) => JSON.parse(r.data_json) as DesignTemplate);
+}
+
+export function getFaqItems(): FaqItem[] {
+  return db
+    .prepare(`SELECT id, question, answer, sort_order as sortOrder FROM faq_items ORDER BY sort_order ASC, id ASC`)
+    .all() as unknown as FaqItem[];
+}
+
+export function getShowcaseProjects(): ShowcaseProject[] {
+  const rows = db
+    .prepare(`SELECT id, data_json FROM showcase_projects ORDER BY sort_order ASC, id ASC`)
+    .all() as { id: number; data_json: string }[];
+  return rows.map((r) => {
+    const parsed = JSON.parse(r.data_json) as ShowcaseProject;
+    return { ...parsed, id: r.id };
+  });
+}
+
+export function isAdminInitialized(): boolean {
+  const row = db
+    .prepare(`SELECT COUNT(*) as c FROM users WHERE role = 'admin'`)
+    .get() as { c: number };
+  return row.c > 0;
+}
+
+export function logUserActivity(
+  userId: number,
+  actionType: string,
+  title: string,
+  details = '',
+  entityRef = ''
+): void {
+  db.prepare(
+    `INSERT INTO activity_logs (user_id, action_type, title, details, entity_ref, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(userId, actionType, title, details, entityRef, new Date().toISOString());
+}

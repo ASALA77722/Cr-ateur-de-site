@@ -1,0 +1,125 @@
+import crypto from 'node:crypto';
+
+export interface StripeConfigurationStatus {
+  configured: boolean;
+  publishableKey: string | null;
+  webhookConfigured: boolean;
+  mode: 'live' | 'test' | 'unconfigured';
+}
+
+export function getStripeStatus(): StripeConfigurationStatus {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim() || '';
+  const publishableKey = process.env.STRIPE_PUBLISHABLE_KEY?.trim() || '';
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim() || '';
+
+  const configured = Boolean(
+    secretKey &&
+      (secretKey.startsWith('sk_live_') || secretKey.startsWith('sk_test_') || secretKey.startsWith('rk_'))
+  );
+
+  let mode: 'live' | 'test' | 'unconfigured' = 'unconfigured';
+  if (configured) {
+    mode = secretKey.includes('_live_') ? 'live' : 'test';
+  }
+
+  return {
+    configured,
+    publishableKey: publishableKey || null,
+    webhookConfigured: Boolean(webhookSecret && webhookSecret.startsWith('whsec_')),
+    mode,
+  };
+}
+
+export async function createStripeCheckoutSession(params: {
+  orderId: number;
+  orderReference: string;
+  projectName: string;
+  amountEuros: number;
+  customerEmail: string;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<{ id: string; url: string }> {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    throw new Error(
+      'STRIPE_SECRET_KEY non configurée sur le serveur. Activez vos clés API Stripe dans votre environnement avant d’encaisser des paiements.'
+    );
+  }
+
+  const unitAmountCents = Math.round(params.amountEuros * 100);
+  if (unitAmountCents <= 0) {
+    throw new Error('Le montant de la commande doit être strictement positif.');
+  }
+
+  const body = new URLSearchParams();
+  body.set('mode', 'payment');
+  body.set('customer_email', params.customerEmail);
+  body.set('client_reference_id', String(params.orderId));
+  body.set('success_url', params.successUrl);
+  body.set('cancel_url', params.cancelUrl);
+  body.set('metadata[order_id]', String(params.orderId));
+  body.set('metadata[order_reference]', params.orderReference);
+  body.set('line_items[0][quantity]', '1');
+  body.set('line_items[0][price_data][currency]', 'eur');
+  body.set('line_items[0][price_data][unit_amount]', String(unitAmountCents));
+  body.set(
+    'line_items[0][price_data][product_data][name]',
+    `Création de site Internet — ${params.projectName} (${params.orderReference})`
+  );
+
+  const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${secretKey}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+
+  const payload = (await response.json()) as { id?: string; url?: string; error?: { message?: string } };
+  if (!response.ok || !payload.id || !payload.url) {
+    throw new Error(payload.error?.message || 'Erreur lors de la création de la session Stripe Checkout.');
+  }
+
+  return { id: payload.id, url: payload.url };
+}
+
+export function verifyStripeWebhookSignature(
+  rawBody: Buffer,
+  signatureHeader: string | undefined
+): Record<string, unknown> {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+  if (!webhookSecret) {
+    throw new Error('STRIPE_WEBHOOK_SECRET non configuré.');
+  }
+  if (!signatureHeader) {
+    throw new Error('En-tête Stripe-Signature manquant.');
+  }
+
+  const parts = Object.fromEntries(
+    signatureHeader.split(',').map((item) => {
+      const [k, v] = item.split('=');
+      return [k, v];
+    })
+  );
+
+  const timestamp = parts.t;
+  const signature = parts.v1;
+  if (!timestamp || !signature) {
+    throw new Error('Format Stripe-Signature invalide.');
+  }
+
+  const signedPayload = `${timestamp}.${rawBody.toString('utf8')}`;
+  const expectedSig = crypto
+    .createHmac('sha256', webhookSecret)
+    .update(signedPayload, 'utf8')
+    .digest('hex');
+
+  const sigBuf = Buffer.from(signature, 'hex');
+  const expBuf = Buffer.from(expectedSig, 'hex');
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    throw new Error('Signature webhook Stripe invalide.');
+  }
+
+  return JSON.parse(rawBody.toString('utf8')) as Record<string, unknown>;
+}
