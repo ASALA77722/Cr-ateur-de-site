@@ -2,10 +2,12 @@ services:
   - type: web
     name: atelier-vecteur-plateforme
     runtime: node
-    plan: starter
-    buildCommand: npm ci && npm run build
+    plan: free
+    buildCommand: npm install --include=dev && npm run build
     startCommand: npm start
     envVars:
+      - key: NODE_VERSION
+        value: 22.14.0
       - key: NODE_ENV
         value: production
       - key: PORT
