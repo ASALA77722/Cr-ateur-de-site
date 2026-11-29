@@ -649,13 +649,19 @@ export const ConfiguratorPage: React.FC = () => {
           {/* Right Quick Actions & Live Estimate */}
           <div className="hidden lg:flex items-center gap-3 shrink-0">
             <div className="text-right pr-2 border-r border-white/10">
-              <div className="text-[10px] uppercase tracking-wider text-slate-400">
-                Estimation en direct
+              <div className="text-[10px] uppercase tracking-wider text-emerald-400 font-semibold">
+                Tarif direct (-75 % vs marché)
               </div>
-              <div className="font-mono-tech text-base font-bold text-white">
-                {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
-                {catalog.settings.currencySymbol}{' '}
-                <span className="text-[11px] font-normal text-slate-400">HT</span>
+              <div className="font-mono-tech text-base font-bold text-white flex items-baseline justify-end gap-2">
+                <span className="text-xs line-through text-slate-500 font-normal">
+                  {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
+                  {catalog.settings.currencySymbol}
+                </span>
+                <span>
+                  {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                  {catalog.settings.currencySymbol}{' '}
+                  <span className="text-[11px] font-normal text-slate-400">HT</span>
+                </span>
               </div>
             </div>
 
@@ -1978,14 +1984,32 @@ export const ConfiguratorPage: React.FC = () => {
                           </span>
                         </div>
 
-                        <div className="pt-3 border-t border-white/15 flex items-baseline justify-between text-white">
-                          <span className="font-sans font-bold text-sm">
-                            Estimation totale indicative
-                          </span>
-                          <span className="text-2xl font-bold text-indigo-300">
-                            {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
-                            {catalog.settings.currencySymbol} HT
-                          </span>
+                        <div className="pt-3 border-t border-white/15 space-y-1.5">
+                          <div className="flex items-center justify-between text-xs text-slate-400">
+                            <span>Équivalent moyen constaté en agence web</span>
+                            <span className="line-through font-mono-tech">
+                              {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
+                              {catalog.settings.currencySymbol} HT
+                            </span>
+                          </div>
+                          <div className="flex items-baseline justify-between text-white">
+                            <span className="font-sans font-bold text-sm">
+                              Votre tarif sur mesure (-75 %)
+                            </span>
+                            <span className="text-2xl font-bold text-indigo-300">
+                              {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                              {catalog.settings.currencySymbol} HT
+                            </span>
+                          </div>
+                          {priceBreakdown.estimatedSavings > 0 && (
+                            <div className="flex items-center justify-between text-xs text-emerald-300 font-semibold pt-0.5">
+                              <span>Économie immédiate estimée</span>
+                              <span>
+                                -{priceBreakdown.estimatedSavings.toLocaleString('fr-FR')}{' '}
+                                {catalog.settings.currencySymbol} HT
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 

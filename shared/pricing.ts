@@ -21,6 +21,8 @@ export interface PriceBreakdown {
   }[];
   featuresCost: number;
   estimatedTotal: number;
+  marketEquivalentTotal: number;
+  estimatedSavings: number;
   isCustomProject: boolean;
 }
 
@@ -39,10 +41,11 @@ export function calculatePriceBreakdown(
     name: 'Essentiel',
     tagline: '',
     description: '',
-    basePrice: 890,
+    basePrice: 290,
+    marketReferencePrice: 1160,
     isCustomQuote: false,
     includedPages: 4,
-    extraPagePrice: 95,
+    extraPagePrice: 25,
     deliveryWeeks: '2 à 3 semaines',
     highlighted: false,
     badges: [],
@@ -77,6 +80,14 @@ export function calculatePriceBreakdown(
   const featuresCost = selectedFeaturesDetails.reduce((acc, item) => acc + item.price, 0);
   const basePrice = Number(recommendedTier.basePrice || 0);
   const estimatedTotal = Math.max(0, basePrice + designModifier + extraPagesCost + featuresCost);
+  const baseMarketRef =
+    recommendedTier.marketReferencePrice && recommendedTier.marketReferencePrice > basePrice
+      ? Number(recommendedTier.marketReferencePrice)
+      : basePrice * 4;
+  const marketEquivalentTotal = Math.round(
+    baseMarketRef + (designModifier + extraPagesCost + featuresCost) * 4
+  );
+  const estimatedSavings = Math.max(0, marketEquivalentTotal - estimatedTotal);
 
   return {
     recommendedTier,
@@ -89,6 +100,8 @@ export function calculatePriceBreakdown(
     selectedFeaturesDetails,
     featuresCost,
     estimatedTotal,
+    marketEquivalentTotal,
+    estimatedSavings,
     isCustomProject: Boolean(recommendedTier.isCustomQuote || config.siteType === 'personnalise'),
   };
 }

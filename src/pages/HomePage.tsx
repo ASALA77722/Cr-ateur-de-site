@@ -548,11 +548,11 @@ export const HomePage: React.FC = () => {
       <section id="tarifs" className="py-20 sm:py-28 border-b border-white/[0.07]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="max-w-3xl space-y-3">
-            <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-              Investissement transparent & modulable
-            </span>
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-xs font-mono-tech font-semibold text-emerald-300">
+              <span>TARIFS DIRECT STUDIO • -75 % SOUS LES PRIX DU MARCHÉ</span>
+            </div>
             <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
-              Quatre niveaux d’accompagnement adaptés à l’ambition de votre projet.
+              La qualité d’une grande agence, 75 % moins cher que le marché.
             </h2>
             <p className="text-sm text-slate-400 leading-relaxed">{settings.pricingDisclaimer}</p>
           </div>
@@ -580,10 +580,23 @@ export const HomePage: React.FC = () => {
                   <p className="text-xs text-slate-400 min-h-[36px]">{tier.description}</p>
 
                   <div className="pt-2 border-t border-white/[0.08]">
-                    <div className="text-[11px] uppercase tracking-wider text-slate-400">
-                      {tier.isCustomQuote ? 'Base estimative dès' : 'Estimation de base dès'}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] uppercase tracking-wider text-slate-400">
+                        {tier.isCustomQuote ? 'Base estimative dès' : 'Notre tarif dès'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono-tech font-bold bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
+                        -75 % vs marché
+                      </span>
                     </div>
-                    <div className="mt-1 flex items-baseline gap-1.5">
+                    {tier.marketReferencePrice && tier.marketReferencePrice > tier.basePrice && (
+                      <div className="text-xs text-slate-500 mt-1">
+                        Prix moyen marché :{' '}
+                        <span className="line-through font-mono-tech text-slate-400">
+                          {tier.marketReferencePrice.toLocaleString('fr-FR')} {settings.currencySymbol} HT
+                        </span>
+                      </div>
+                    )}
+                    <div className="mt-0.5 flex items-baseline gap-1.5">
                       <span className="font-mono-tech text-3xl font-bold text-white">
                         {tier.basePrice.toLocaleString('fr-FR')} {settings.currencySymbol}
                       </span>
