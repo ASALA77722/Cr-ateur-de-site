@@ -1573,50 +1573,38 @@ export const AdminPage: React.FC = () => {
                     </p>
                   </div>
 
-                  {/* Concrete 2-Option Kraken Setup Guide */}
+                  {/* Concrete Exact Kraken App Menu Guide */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 text-xs">
                     <div className="p-4 rounded-2xl bg-[#080A12] border border-indigo-400/25 space-y-2">
                       <div className="font-semibold text-indigo-200">
-                        Méthode A (Recommandée) — Stripe CB → IBAN EUR Kraken
+                        Étape 1 — Où trouver votre adresse dans l’app Kraken (en 15 sec)
                       </div>
+                      <p className="text-[11px] text-slate-400">
+                        Ne cherchez pas dans « Euro / SEPA » (Kraken utilise un compte partagé Payward avec référence qui ne peut pas être branché en direct sur Stripe). Prenez votre <strong>adresse crypto Kraken</strong> :
+                      </p>
                       <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
                         <li>
-                          Dans <strong>Kraken</strong> &gt; <em>Financement (Dépôt)</em> &gt;{' '}
-                          <em>Euro (EUR)</em> &gt; <em>SEPA</em>, copiez votre IBAN dédié Kraken (à
-                          votre nom).
+                          Dans l’app <strong>Kraken</strong> (bouton violet <strong>Transférer ⇄</strong> en bas puis <strong>Déposer</strong>, ou <strong>Portefeuille &gt; Déposer</strong> sur ordinateur).
                         </li>
                         <li>
-                          Dans un compte <strong>Stripe</strong> gratuit (&gt;{' '}
-                          <em>Paramètres &gt; Comptes bancaires / Virements</em>), collez cet IBAN
-                          Kraken.
+                          Tapez <strong>USDC</strong> (stablecoin indexé dollar, sans baisse de cours) ou <strong>BTC</strong>.
                         </li>
                         <li>
-                          Ajoutez <code>STRIPE_SECRET_KEY</code> sur Render (ou collez un{' '}
-                          <em>Stripe Payment Link</em> ci-dessous) : vos clients paient par{' '}
-                          <strong>Carte Bancaire / Apple Pay</strong> et Stripe vire automatiquement
-                          les Euros sur votre compte <strong>Kraken</strong> !
+                          Choisissez le réseau <strong>Polygon</strong> ou <strong>Solana</strong> (quasi 0 € de frais), puis appuyez sur <strong>Copier l’adresse</strong>.
                         </li>
                       </ol>
                     </div>
 
-                    <div className="p-4 rounded-2xl bg-[#080A12] border border-white/10 space-y-2">
+                    <div className="p-4 rounded-2xl bg-[#080A12] border border-emerald-400/25 space-y-2">
                       <div className="font-semibold text-emerald-200">
-                        Méthode B — Passerelle CB → Crypto directe sur Kraken (CoinGate / NOWPayments)
+                        Étape 2 — Encaisser la Carte Bancaire du client vers cette adresse Kraken
                       </div>
                       <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
                         <li>
-                          Créez un compte marchand gratuit sur <strong>CoinGate.com</strong> ou{' '}
-                          <strong>NOWPayments.io</strong> (activation Fiat / Card Checkout).
+                          <strong>En direct vers Kraken (NOWPayments.io / CoinGate)</strong> : créez un compte gratuit sur <strong>NOWPayments.io</strong>, collez votre adresse Kraken dans <em>Settings &gt; Payout Wallets</em>, activez l’option Carte (<em>Fiat Checkout</em>) et créez un <em>Payment Link</em> en Euros.
                         </li>
                         <li>
-                          Renseignez votre <strong>adresse de dépôt Kraken</strong> (ex.{' '}
-                          <code>USDC</code> ou <code>BTC</code>) comme adresse de versement
-                          automatique (<em>Payout wallet</em>).
-                        </li>
-                        <li>
-                          Collez le lien de paiement ci-dessous (ou sur une commande précise dans
-                          l’onglet <em>Commandes</em>) : le client paie par <strong>Carte Bancaire</strong>{' '}
-                          et vous recevez directement vos cryptos sur <strong>Kraken</strong>.
+                          <strong>Ou via Stripe + Revolut / Banque → Kraken</strong> : encaissez la CB/Apple Pay sur Stripe vers votre IBAN perso/pro (ex. Revolut), puis virement SEPA instantané gratuit en 1 clic vers Kraken (<em>Déposer &gt; EUR</em>).
                         </li>
                       </ol>
                     </div>
