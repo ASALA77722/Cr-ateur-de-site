@@ -1610,10 +1610,27 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                     <div>
                       <label className="block text-xs text-slate-300 mb-1">
-                        Clé API NOWPayments (facture CB auto au montant exact → votre Kraken)
+                        Clé secrète Stripe (`sk_live_...` — Carte Bancaire & Apple Pay sans KYC client)
+                      </label>
+                      <input
+                        type="password"
+                        value={editableSettings.stripeSecretKey || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            stripeSecretKey: e.target.value,
+                          }))
+                        }
+                        placeholder="sk_live_..."
+                        className="w-full rounded-xl bg-[#080A12] border border-indigo-400/35 px-3.5 py-2 text-sm text-white font-mono-tech"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Clé API NOWPayments (optionnel — paiement crypto auto vers votre Kraken)
                       </label>
                       <input
                         type="password"
@@ -1641,7 +1658,7 @@ export const AdminPage: React.FC = () => {
                             paymentCardCheckoutUrl: e.target.value,
                           }))
                         }
-                        placeholder="https://buy.stripe.com/... ou lien CoinGate / NOWPayments"
+                        placeholder="https://buy.stripe.com/... ou autre lien CB"
                         className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
                       />
                     </div>

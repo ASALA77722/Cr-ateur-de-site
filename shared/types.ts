@@ -279,6 +279,7 @@ export interface SiteSettings {
   paymentCryptoNetwork?: string;
   paymentCryptoAddress?: string;
   paymentInstructionsNote?: string;
+  stripeSecretKey?: string;
   nowpaymentsApiKey?: string;
 }
 

@@ -40,6 +40,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   paymentCryptoAddress: '0x754c9e32aad69EcB875f6818d1d98F0D3cD33f74',
   paymentInstructionsNote:
     'Règlement simple en Euros par Carte Bancaire (aucun compte ni portefeuille crypto requis pour le client). Le virement bancaire et le règlement en crypto-actifs (USDC) sont également disponibles en option.',
+  stripeSecretKey: '',
   nowpaymentsApiKey: '',
 };
 

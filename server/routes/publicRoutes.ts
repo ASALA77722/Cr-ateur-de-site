@@ -91,6 +91,7 @@ publicRouter.get('/catalog', (_req, res) => {
     ...rawSettings,
     notificationWebhookUrl: undefined,
     notificationEmailTo: undefined,
+    stripeSecretKey: undefined,
     nowpaymentsApiKey: undefined,
   };
   const payload: PublicCatalogPayload = {
