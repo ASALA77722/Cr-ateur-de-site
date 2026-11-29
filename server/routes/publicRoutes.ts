@@ -68,8 +68,14 @@ export const publicRouter = Router();
 
 publicRouter.get('/catalog', (_req, res) => {
   const stripe = getStripeStatus();
+  const rawSettings = getSiteSettings();
+  const publicSettings = {
+    ...rawSettings,
+    notificationWebhookUrl: undefined,
+    notificationEmailTo: undefined,
+  };
   const payload: PublicCatalogPayload = {
-    settings: getSiteSettings(),
+    settings: publicSettings,
     pricingTiers: getPricingTiers(),
     features: getFeaturesCatalog(),
     designs: getDesignTemplates(),

@@ -55,6 +55,8 @@ interface AdminOverviewResponse {
   quotes: QuoteRecord[];
   orders: OrderRecord[];
   notes: InternalNote[];
+  adminSettings?: SiteSettings;
+  resendConfigured?: boolean;
   stripeStatus: {
     configured: boolean;
     publishableKey: string | null;
@@ -120,6 +122,9 @@ export const AdminPage: React.FC = () => {
     try {
       const res = await apiRequest<AdminOverviewResponse>('/api/admin/overview');
       setOverview(res);
+      if (res.adminSettings) {
+        setEditableSettings(res.adminSettings);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur chargement administration.', 'error');
     } finally {
@@ -1315,14 +1320,90 @@ export const AdminPage: React.FC = () => {
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={savingSettings}
-                  className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
-                >
-                  {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>Publier les modifications de contenus</span>
-                </button>
+                <div className="pt-4 border-t border-white/10 space-y-3">
+                  <h3 className="font-display font-bold text-base text-white">
+                    Alertes en direct sur votre iPhone / E-mail à chaque nouveau devis ou commande
+                  </h3>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Astuce gratuite sur iPhone : installez l’app gratuite <strong>ntfy</strong> sur
+                    l’App Store, abonnez-vous à un nom unique secret (ex :{' '}
+                    <code>atelier-devis-secret99</code>) et collez{' '}
+                    <code>https://ntfy.sh/atelier-devis-secret99</code> ci-dessous (fonctionne aussi
+                    avec un Webhook Discord, Slack ou Make).
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        URL de notification (ntfy.sh iPhone / Discord / Slack / Make)
+                      </label>
+                      <input
+                        type="url"
+                        value={editableSettings.notificationWebhookUrl || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            notificationWebhookUrl: e.target.value,
+                          }))
+                        }
+                        placeholder="https://ntfy.sh/votre-canal-secret"
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        E-mail destinataire des alertes (si RESEND_API_KEY activé sur Render)
+                      </label>
+                      <input
+                        type="email"
+                        value={editableSettings.notificationEmailTo || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            notificationEmailTo: e.target.value,
+                          }))
+                        }
+                        placeholder={editableSettings.contactEmail}
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    disabled={savingSettings}
+                    className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>Enregistrer les contenus & alertes</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiRequest('/api/admin/settings', {
+                          method: 'PUT',
+                          body: JSON.stringify(editableSettings),
+                        });
+                        const testRes = await apiRequest<{ details: string }>(
+                          '/api/admin/notifications/test',
+                          { method: 'POST' }
+                        );
+                        showToast(testRes.details, 'info');
+                      } catch (err) {
+                        showToast(
+                          err instanceof Error ? err.message : 'Erreur test alerte.',
+                          'error'
+                        );
+                      }
+                    }}
+                    className="px-4 py-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Envoyer une notification test
+                  </button>
+                </div>
               </form>
 
               {/* Gestion FAQ & Réalisations */}

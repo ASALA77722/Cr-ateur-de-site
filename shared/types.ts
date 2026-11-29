@@ -213,6 +213,8 @@ export interface SiteSettings {
   currencySymbol: string;
   pricingDisclaimer: string;
   footerLegalNote: string;
+  notificationWebhookUrl?: string;
+  notificationEmailTo?: string;
 }
 
 export interface PublicCatalogPayload {

@@ -11,6 +11,7 @@ import {
   logUserActivity,
 } from '../db/database';
 import { getStripeStatus } from '../services/stripeService';
+import { sendAdminNotification } from '../services/notificationService';
 import type {
   DesignTemplate,
   FeatureCatalogItem,
@@ -198,6 +199,8 @@ adminRouter.get('/overview', (_req, res) => {
     quotes,
     orders,
     notes,
+    adminSettings: getSiteSettings(),
+    resendConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
     stripeStatus: getStripeStatus(),
   });
 });
@@ -409,6 +412,14 @@ adminRouter.put('/settings', (req, res) => {
       typeof req.body?.footerLegalNote === 'string'
         ? req.body.footerLegalNote.trim()
         : current.footerLegalNote,
+    notificationWebhookUrl:
+      typeof req.body?.notificationWebhookUrl === 'string'
+        ? req.body.notificationWebhookUrl.trim()
+        : current.notificationWebhookUrl || '',
+    notificationEmailTo:
+      typeof req.body?.notificationEmailTo === 'string'
+        ? req.body.notificationEmailTo.trim()
+        : current.notificationEmailTo || '',
   };
 
   db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
@@ -417,6 +428,20 @@ adminRouter.put('/settings', (req, res) => {
   );
 
   res.json({ settings: nextSettings });
+});
+
+adminRouter.post('/notifications/test', async (req, res) => {
+  const result = await sendAdminNotification({
+    eventType: 'test',
+    reference: 'TEST-0001',
+    projectName: 'Test de connexion des alertes',
+    clientName: req.user!.fullName,
+    clientEmail: req.user!.email,
+    clientPhone: req.user!.phone || '+33 6 00 00 00 00',
+    amount: 490,
+    summaryText: 'Si vous recevez ce message, vos alertes temps réel de devis et commandes fonctionnent parfaitement !',
+  });
+  res.json(result);
 });
 
 adminRouter.put('/pricing', (req, res) => {
