@@ -1,32 +1,40 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Layers,
+  ArrowRight,
+  ChevronRight,
+  LogOut,
   Menu,
   ShieldCheck,
-  Sparkles,
   User,
   X,
-  ArrowUpRight,
-  LogOut,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { usePlatform } from '../context/PlatformContext';
 
 export const Navbar: React.FC = () => {
-  const { user, logout, catalog } = usePlatform();
+  const { user, logout } = usePlatform();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isConfigurator = location.pathname.startsWith('/configurateur');
-  const lowestPrice = React.useMemo(() => {
-    if (!catalog.pricingTiers.length) return 290;
-    return Math.min(...catalog.pricingTiers.map((t) => t.basePrice));
-  }, [catalog.pricingTiers]);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname, location.hash]);
 
   const handleSectionLink = (sectionId: string) => {
     setMobileOpen(false);
+    if (sectionId === 'accueil') {
+      if (location.pathname === '/') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        navigate('/');
+      }
+      return;
+    }
+
     if (location.pathname === '/') {
       const el = document.getElementById(sectionId);
       if (el) {
@@ -37,139 +45,128 @@ export const Navbar: React.FC = () => {
     navigate(`/#${sectionId}`);
   };
 
+  const navItems = [
+    { id: 'accueil', label: 'Accueil' },
+    { id: 'realisations', label: 'Nos réalisations' },
+    { id: 'services', label: 'Nos services' },
+    { id: 'methode', label: 'Notre méthode' },
+    { id: 'tarifs', label: 'Nos tarifs' },
+    { id: 'faq', label: 'FAQ' },
+    { id: 'contact', label: 'Contact' },
+  ];
+
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-white/[0.07] bg-[#07080D]/85 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-4">
-        <Link to="/" onClick={() => setMobileOpen(false)} aria-label="Retour à l’accueil">
+    <header className="sticky top-0 z-50 w-full border-b border-white/[0.06] bg-[#06070B]/88 backdrop-blur-xl">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[70px] flex items-center justify-between gap-4">
+        <Link
+          to="/"
+          onClick={() => {
+            setMobileOpen(false);
+            if (location.pathname === '/') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }}
+          aria-label="Atelier Vecteur — Accueil"
+          className="shrink-0"
+        >
           <BrandMark compact={isConfigurator} />
         </Link>
 
-        {/* Desktop Nav */}
-        <nav className="hidden lg:flex items-center gap-1" aria-label="Navigation principale">
-          <button
-            type="button"
-            onClick={() => handleSectionLink('tarifs')}
-            className="px-3.5 py-2 rounded-lg text-sm font-semibold text-emerald-300 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/25 transition-colors cursor-pointer flex items-center gap-2"
-          >
-            <span>Tarifs</span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono-tech font-bold bg-emerald-400/20 text-emerald-200">
-              -75 %
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSectionLink('avantages')}
-            className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            Pourquoi nous
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSectionLink('services')}
-            className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            Services
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSectionLink('realisations')}
-            className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            Réalisations
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSectionLink('faq')}
-            className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            FAQ
-          </button>
-          <Link
-            to="/configurateur"
-            className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5 ${
-              isConfigurator
-                ? 'text-indigo-300 bg-indigo-500/15 border border-indigo-500/30'
-                : 'text-slate-200 hover:text-white hover:bg-white/[0.04]'
-            }`}
-          >
-            <Layers className="w-4 h-4 text-indigo-400" />
-            Configurateur
-          </Link>
+        {/* Desktop Navigation */}
+        <nav className="hidden xl:flex items-center gap-0.5" aria-label="Navigation principale">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSectionLink(item.id)}
+              className="px-3 py-2 rounded-lg text-[13.5px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              {item.label}
+            </button>
+          ))}
         </nav>
 
-        {/* Desktop Actions */}
-        <div className="hidden md:flex items-center gap-2.5">
+        {/* Medium Desktop Navigation (lg to xl) */}
+        <nav className="hidden lg:flex xl:hidden items-center gap-0.5" aria-label="Navigation principale">
+          {[
+            { id: 'realisations', label: 'Réalisations' },
+            { id: 'services', label: 'Services' },
+            { id: 'methode', label: 'Méthode' },
+            { id: 'tarifs', label: 'Tarifs' },
+            { id: 'faq', label: 'FAQ' },
+            { id: 'contact', label: 'Contact' },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSectionLink(item.id)}
+              className="px-2.5 py-2 rounded-lg text-[13px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        {/* Desktop Right Actions */}
+        <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           {user?.role === 'admin' && (
             <Link
               to="/admin"
               className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition-colors ${
                 location.pathname.startsWith('/admin')
                   ? 'bg-amber-500/15 text-amber-200 border-amber-400/30'
-                  : 'bg-white/[0.03] text-amber-300/90 border-white/10 hover:border-amber-400/40'
+                  : 'bg-white/[0.02] text-amber-300/90 border-white/10 hover:border-amber-400/35'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              Administration
+              <span>Admin</span>
             </Link>
           )}
 
-          {user ? (
-            <Link
-              to="/espace-client"
-              className={`px-3.5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 border transition-colors ${
-                location.pathname.startsWith('/espace-client')
-                  ? 'bg-white/10 text-white border-white/20'
-                  : 'bg-white/[0.03] text-slate-200 border-white/10 hover:bg-white/[0.07]'
-              }`}
-            >
-              <User className="w-4 h-4 text-indigo-400" />
-              <span className="max-w-[140px] truncate">{user.fullName}</span>
-            </Link>
-          ) : (
-            <Link
-              to="/connexion"
-              className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white border border-transparent hover:border-white/10 transition-colors flex items-center gap-1.5"
-            >
-              <User className="w-4 h-4 text-slate-400" />
-              Espace client
-            </Link>
-          )}
+          <Link
+            to={user ? '/espace-client' : '/connexion'}
+            className={`px-3.5 py-2 rounded-lg text-[13.5px] font-medium flex items-center gap-2 transition-colors ${
+              location.pathname.startsWith('/espace-client') ||
+              location.pathname.startsWith('/connexion')
+                ? 'bg-white/[0.08] text-white'
+                : 'text-slate-300 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <User className="w-4 h-4 text-slate-400" />
+            <span className="max-w-[130px] truncate">
+              {user ? user.fullName : 'Espace client'}
+            </span>
+          </Link>
 
-          {!isConfigurator && (
-            <Link
-              to="/configurateur"
-              className="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-cyan-500 shadow-lg shadow-indigo-600/25 transition-all flex items-center gap-2"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Créer mon site</span>
-            </Link>
-          )}
+          <Link
+            to="/configurateur"
+            className={`px-4 py-2.5 rounded-xl text-[13.5px] font-semibold transition-all flex items-center gap-2 ${
+              isConfigurator
+                ? 'bg-indigo-500/20 text-indigo-200 border border-indigo-400/35'
+                : 'bg-white text-slate-950 hover:bg-slate-100 shadow-sm'
+            }`}
+          >
+            <span>Créer mon site</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
         </div>
 
-        {/* Mobile / iPhone Controls */}
-        <div className="flex items-center gap-1.5 md:hidden">
-          {!isConfigurator && (
-            <button
-              type="button"
-              onClick={() => handleSectionLink('tarifs')}
-              className="px-2.5 py-2 rounded-lg text-[11px] font-mono-tech font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30"
-            >
-              Dès {lowestPrice} {catalog.settings.currencySymbol}
-            </button>
-          )}
+        {/* Mobile Controls */}
+        <div className="flex items-center gap-2 lg:hidden">
           {!isConfigurator && (
             <Link
               to="/configurateur"
-              className="px-3 py-2 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 flex items-center gap-1.5 shadow-md shadow-indigo-600/25"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-950 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Créer</span>
+              <span>Créer mon site</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           )}
+
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            className="p-2 rounded-lg border border-white/10 bg-white/[0.03] text-slate-200 hover:text-white"
+            className="w-10 h-10 rounded-xl border border-white/10 bg-white/[0.03] text-slate-200 hover:text-white flex items-center justify-center cursor-pointer"
             aria-label={mobileOpen ? 'Fermer le menu' : 'Ouvrir le menu'}
             aria-expanded={mobileOpen}
           >
@@ -178,115 +175,76 @@ export const Navbar: React.FC = () => {
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Navigation Sheet */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-white/10 bg-[#0A0D16]/98 backdrop-blur-2xl px-4 pt-3 pb-6 space-y-2 safe-bottom">
-          <div className="grid grid-cols-2 gap-2 pb-2">
+        <div className="lg:hidden border-t border-white/[0.08] bg-[#080A11]/98 backdrop-blur-2xl px-4 pt-4 pb-6 safe-bottom animate-fade-up">
+          <div className="max-w-lg mx-auto space-y-4">
             <Link
               to="/configurateur"
               onClick={() => setMobileOpen(false)}
-              className="col-span-2 flex items-center justify-between px-4 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 text-white font-semibold text-sm shadow-lg"
+              className="w-full px-4 py-3.5 rounded-xl bg-white text-slate-950 font-semibold text-sm flex items-center justify-between shadow-sm"
             >
-              <span className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4" />
-                Créer mon site (dès {lowestPrice} {catalog.settings.currencySymbol})
-              </span>
-              <ArrowUpRight className="w-4 h-4" />
+              <span>Créer mon site sur mesure</span>
+              <ArrowRight className="w-4 h-4" />
             </Link>
 
-            {user ? (
-              <Link
-                to="/espace-client"
-                onClick={() => setMobileOpen(false)}
-                className={`${user.role === 'admin' ? '' : 'col-span-2'} flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm text-white`}
-              >
-                <User className="w-4 h-4 text-indigo-400 shrink-0" />
-                <span className="truncate">Mon espace</span>
-              </Link>
-            ) : (
-              <Link
-                to="/connexion"
-                onClick={() => setMobileOpen(false)}
-                className="col-span-2 flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm text-white"
-              >
-                <User className="w-4 h-4 text-indigo-400" />
-                <span>Connexion / Espace client</span>
-              </Link>
-            )}
+            <nav className="divide-y divide-white/[0.06] rounded-2xl bg-white/[0.02] border border-white/[0.07] overflow-hidden" aria-label="Menu mobile">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSectionLink(item.id)}
+                  className="w-full px-4 py-3.5 text-left text-[15px] font-medium text-slate-200 hover:text-white hover:bg-white/[0.04] flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span>{item.label}</span>
+                  <ChevronRight className="w-4 h-4 text-slate-500" />
+                </button>
+              ))}
+            </nav>
 
-            {user?.role === 'admin' && (
+            <div className="pt-1 flex flex-col gap-2">
               <Link
-                to="/admin"
+                to={user ? '/espace-client' : '/connexion'}
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-sm text-slate-200"
+                className="w-full px-4 py-3 rounded-xl bg-white/[0.04] border border-white/[0.08] text-sm font-medium text-slate-200 flex items-center justify-between"
               >
-                <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>Admin</span>
+                <span className="flex items-center gap-2.5">
+                  <User className="w-4 h-4 text-indigo-400" />
+                  <span>{user ? `Espace client (${user.fullName})` : 'Espace client'}</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-slate-500" />
               </Link>
-            )}
-          </div>
 
-          <div className="border-t border-white/10 pt-2 flex flex-col">
-            <button
-              type="button"
-              onClick={() => handleSectionLink('tarifs')}
-              className="text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-400/20 mb-1 flex items-center justify-between"
-            >
-              <span>Nos Tarifs & Offres</span>
-              <span className="text-xs font-mono-tech font-bold">-75 % vs marché</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSectionLink('avantages')}
-              className="text-left px-3 py-2.5 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white"
-            >
-              Pourquoi un site sur mesure
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSectionLink('services')}
-              className="text-left px-3 py-2.5 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white"
-            >
-              Nos services
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSectionLink('realisations')}
-              className="text-left px-3 py-2.5 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white"
-            >
-              Exemples de réalisations
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSectionLink('etapes')}
-              className="text-left px-3 py-2.5 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white"
-            >
-              Étapes de commande
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSectionLink('faq')}
-              className="text-left px-3 py-2.5 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white"
-            >
-              Questions fréquentes (FAQ)
-            </button>
-          </div>
+              {user?.role === 'admin' && (
+                <Link
+                  to="/admin"
+                  onClick={() => setMobileOpen(false)}
+                  className="w-full px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-sm font-medium text-amber-200 flex items-center justify-between"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-amber-400" />
+                    <span>Administration</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-amber-400/70" />
+                </Link>
+              )}
 
-          {user && (
-            <div className="border-t border-white/10 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  logout();
-                }}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                Se déconnecter ({user.email})
-              </button>
+              {user && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await logout();
+                    setMobileOpen(false);
+                    navigate('/');
+                  }}
+                  className="w-full px-4 py-2.5 rounded-xl text-xs font-medium text-slate-400 hover:text-white flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Se déconnecter</span>
+                </button>
+              )}
             </div>
-          )}
+          </div>
         </div>
       )}
     </header>

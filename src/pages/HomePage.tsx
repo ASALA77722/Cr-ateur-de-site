@@ -1,58 +1,83 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
-  BadgePercent,
   Check,
+  CheckCircle2,
   ChevronDown,
-  Code2,
+  Clock,
   Compass,
-  Gauge,
+  Eye,
+  Globe,
   Layers,
-  Lock,
+  LayoutTemplate,
+  Loader2,
+  Mail,
+  MessageSquare,
+  Monitor,
   Palette,
-  ShieldCheck,
+  Phone,
+  Send,
+  Shield,
   Sliders,
   Smartphone,
   Sparkles,
-  TrendingDown,
+  TrendingUp,
   X,
-  Zap,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import {
-  applyBusinessPresetToConfig,
   buildPagesFromTypes,
   createDefaultConfiguration,
-  QUICK_BUSINESS_PRESETS,
   SITE_TYPES,
 } from '../../shared/defaults';
-import type { DesignStyleId, QuickBusinessPreset, ShowcaseProject } from '../../shared/types';
-import { LiveSitePreview } from '../components/preview/LiveSitePreview';
+import type {
+  DesignStyleId,
+  QuoteRecord,
+  ShowcaseProject,
+  SiteConfigurationData,
+  SiteTypeId,
+} from '../../shared/types';
+import { LiveSitePreview, PreviewViewport } from '../components/preview/LiveSitePreview';
+import { MiniDesignThumbnail } from '../components/preview/MiniDesignThumbnail';
+import { apiRequest } from '../lib/api';
 
 const DRAFT_STORAGE_KEY = 'av_configurator_draft_v1';
 
 export const HomePage: React.FC = () => {
-  const { catalog } = usePlatform();
-  const { settings, pricingTiers, faqs, showcase, designs } = catalog;
+  const { catalog, user, showToast } = usePlatform();
+  const { settings, pricingTiers, faqs, showcase, designs, features } = catalog;
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Interactive Hero Live Demo State
-  const [heroStyle, setHeroStyle] = useState<DesignStyleId>('futuriste');
-  const [openFaqId, setOpenFaqId] = useState<number | null>(faqs[0]?.id ?? 1);
+  // Hero interactive preview style
+  const [heroStyle, setHeroStyle] = useState<DesignStyleId>('moderne');
   const [activeServiceIdx, setActiveServiceIdx] = useState<number>(0);
+  const [openFaqId, setOpenFaqId] = useState<number | null>(faqs[0]?.id ?? 1);
 
-  // Interactive ROI Simulator State
-  const [avgClientValue, setAvgClientValue] = useState<number>(120);
-  const [monthlyNewClients, setMonthlyNewClients] = useState<number>(5);
+  // Portfolio Live Preview Modal
+  const [inspectedDemo, setInspectedDemo] = useState<ShowcaseProject | null>(null);
+  const [demoViewport, setDemoViewport] = useState<PreviewViewport>('desktop');
 
-  const launchBusinessPreset = (preset: QuickBusinessPreset) => {
-    const cfg = applyBusinessPresetToConfig(preset, designs);
-    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(cfg));
-    navigate('/configurateur');
-  };
+  // Direct Contact Form State (#contact)
+  const [contactCompany, setContactCompany] = useState(user?.companyName || '');
+  const [contactPerson, setContactPerson] = useState(user?.fullName || '');
+  const [contactEmail, setContactEmail] = useState(user?.email || '');
+  const [contactPhone, setContactPhone] = useState(user?.phone || '');
+  const [contactSector, setContactSector] = useState('');
+  const [contactNotes, setContactNotes] = useState('');
+  const [contactBusy, setContactBusy] = useState(false);
+  const [contactConfirmed, setContactConfirmed] = useState<QuoteRecord | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      setContactCompany((prev) => prev || user.companyName || '');
+      setContactPerson((prev) => prev || user.fullName || '');
+      setContactEmail((prev) => prev || user.email || '');
+      setContactPhone((prev) => prev || user.phone || '');
+    }
+  }, [user]);
 
   useEffect(() => {
     if (location.hash) {
@@ -63,7 +88,23 @@ export const HomePage: React.FC = () => {
     }
   }, [location.hash]);
 
-  const heroPreviewConfig = React.useMemo(() => {
+  const lowestTier = useMemo(() => {
+    if (!pricingTiers.length) {
+      return {
+        slug: 'essentiel',
+        name: 'Essentiel',
+        basePrice: 290,
+        includedPages: 4,
+        extraPagePrice: 25,
+      };
+    }
+    return pricingTiers.reduce(
+      (min, t) => (t.basePrice < min.basePrice ? t : min),
+      pricingTiers[0]
+    );
+  }, [pricingTiers]);
+
+  const heroPreviewConfig = useMemo<SiteConfigurationData>(() => {
     const base = createDefaultConfiguration();
     const chosenDesign = designs.find((d) => d.id === heroStyle) || designs[0];
     if (chosenDesign) {
@@ -81,13 +122,13 @@ export const HomePage: React.FC = () => {
         menuStyle: chosenDesign.suggestedMenu,
       };
     }
-    base.company.companyName = 'Maison Horizon';
-    base.company.sector = 'Architecture & Innovation';
-    base.company.tagline = 'Concevoir l’exception digitale sur mesure.';
+    base.company.companyName = 'Atelier Horizon';
+    base.company.sector = 'Architecture & Conseil';
+    base.company.tagline = 'Une présence digitale taillée pour inspirer confiance.';
     return base;
   }, [heroStyle, designs]);
 
-  const preloadShowcaseIntoConfigurator = (proj: ShowcaseProject) => {
+  const buildShowcaseConfig = (proj: ShowcaseProject): SiteConfigurationData => {
     const cfg = createDefaultConfiguration();
     const typeDef = SITE_TYPES.find((t) => t.id === proj.siteType) || SITE_TYPES[0];
     const tpl = designs.find((d) => d.id === proj.designStyle) || designs[0];
@@ -95,9 +136,15 @@ export const HomePage: React.FC = () => {
     cfg.siteType = proj.siteType;
     cfg.designStyle = proj.designStyle;
     cfg.pages = buildPagesFromTypes(typeDef.defaultPages);
-    cfg.features = Array.from(new Set(['contact-form', ...proj.featuresUsed]));
+    cfg.features = Array.from(new Set(['contact-form', 'domain-setup', ...proj.featuresUsed]));
+    cfg.company.companyName = proj.title.split('—')[0].trim();
+    cfg.company.sector = proj.clientSector;
+    cfg.company.tagline = typeDef.sampleHeroTitle;
+    cfg.company.description = proj.summary;
+
     if (tpl) {
       cfg.graphics = {
+        ...cfg.graphics,
         primaryColor: proj.accentColor || tpl.previewColors.primary,
         secondaryColor: tpl.previewColors.secondary,
         backgroundColor: proj.bgColor || tpl.previewColors.background,
@@ -111,980 +158,969 @@ export const HomePage: React.FC = () => {
         menuStyle: tpl.suggestedMenu,
       };
     }
+    return cfg;
+  };
 
+  const launchShowcaseInConfigurator = (proj: ShowcaseProject) => {
+    const cfg = buildShowcaseConfig(proj);
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(cfg));
+    setInspectedDemo(null);
     navigate('/configurateur');
   };
 
-  const lowestTier = React.useMemo(() => {
-    if (!pricingTiers.length) {
-      return { basePrice: 290, marketReferencePrice: 1160 };
+  const getFeatureLabel = (slug: string): string => {
+    return features.find((f) => f.slug === slug)?.name || slug;
+  };
+
+  const handleContactSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setContactBusy(true);
+    try {
+      const baseCfg = createDefaultConfiguration();
+      baseCfg.company.companyName = contactCompany.trim();
+      baseCfg.company.contactName = contactPerson.trim();
+      baseCfg.company.email = contactEmail.trim();
+      baseCfg.company.phone = contactPhone.trim();
+      baseCfg.company.sector = contactSector.trim();
+
+      const res = await apiRequest<{ quote: QuoteRecord; configurationId: number }>(
+        '/api/public/quote-request',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            companyName: contactCompany.trim(),
+            contactName: contactPerson.trim(),
+            email: contactEmail.trim(),
+            phone: contactPhone.trim(),
+            sector: contactSector.trim(),
+            projectName: `${contactCompany.trim()} — Prise de contact`,
+            desiredDeadline: 'À définir lors de notre échange',
+            clientMessage:
+              contactNotes.trim() || 'Demande d’échange envoyée depuis le formulaire de contact.',
+            data: baseCfg,
+          }),
+        }
+      );
+
+      setContactConfirmed(res.quote);
+      showToast('Votre demande a bien été transmise à notre équipe.', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Une erreur est survenue lors de l’envoi.',
+        'error'
+      );
+    } finally {
+      setContactBusy(false);
     }
-    return pricingTiers.reduce((min, t) => (t.basePrice < min.basePrice ? t : min), pricingTiers[0]);
-  }, [pricingTiers]);
+  };
 
-  const lowestMarketRef = lowestTier.marketReferencePrice || lowestTier.basePrice * 4;
-  const lowestSavingEuro = Math.max(0, lowestMarketRef - lowestTier.basePrice);
-
-  const maxDiscountPercent = React.useMemo(() => {
-    if (!pricingTiers.length) return 75;
-    const pcts = pricingTiers.map((t) => {
-      const mkt = t.marketReferencePrice || t.basePrice * 4;
-      return mkt > t.basePrice ? Math.round((1 - t.basePrice / mkt) * 100) : 50;
-    });
-    return Math.max(...pcts);
-  }, [pricingTiers]);
-
-  const maxSavingEuro = React.useMemo(() => {
-    if (!pricingTiers.length) return 3570;
-    return Math.max(
-      ...pricingTiers.map((t) => Math.max(0, (t.marketReferencePrice || t.basePrice * 4) - t.basePrice))
-    );
-  }, [pricingTiers]);
-
-  const servicesList = [
+  const advantages = [
     {
-      num: '01',
-      title: 'Architecture & Sites Vitrines Haute Couture',
-      subtitle: 'Présence de marque singulière, crédibilité immédiate et narration éditoriale',
-      details:
-        'Chaque écran est dessiné autour de votre positionnement unique : hiérarchie visuelle sur mesure, micro-interactions fluides, temps de chargement instantané et adaptation millimétrée aux smartphones comme aux grands écrans.',
-      highlights: ['Identité graphique dédiée', 'Responsive iPhone & Retina', 'Structure SEO native'],
-      presetType: 'vitrine',
-      tierSlug: 'essentiel',
+      icon: Compass,
+      title: 'Création sur mesure',
+      desc: 'Chaque projet est structuré selon votre métier, votre clientèle cible et vos objectifs commerciaux réels.',
     },
     {
-      num: '02',
-      title: 'Plateformes E-commerce & Boutiques Convertissantes',
-      subtitle: 'Vente en ligne fluide, catalogue autonome et encaissement sécurisé',
-      details:
-        'Un parcours d’achat pensé pour éliminer toute friction : fiches produits immersives, recherche instantanée, panier persistant, espace client et back-office intuitif pour piloter vos produits et commandes.',
-      highlights: ['Catalogue & variantes', 'Tunnel d’achat optimisé', 'Prêt pour Stripe Checkout'],
-      presetType: 'boutique',
-      tierSlug: 'premium',
+      icon: Palette,
+      title: 'Design personnalisé',
+      desc: 'Couleurs, typographies, compositions, formes de boutons et hiérarchie visuelle adaptés à votre identité.',
     },
     {
-      num: '03',
-      title: 'Systèmes de Réservation & Prise de Rendez-vous',
-      subtitle: 'Pour hôtellerie, restauration, immobilier, cabinets et événements',
-      details:
-        'Captez vos réservations et rendez-vous en direct 24h/24, sans intermédiaire ni commission, grâce à des modules métiers intégrés à votre image.',
-      highlights: ['Disponibilités claires', 'Zéro commission externe', 'Notifications instantanées'],
-      presetType: 'reservation',
-      tierSlug: 'professionnel',
+      icon: Smartphone,
+      title: 'Adaptation mobile et ordinateur',
+      desc: 'Navigation pensée en priorité pour le téléphone tout en offrant des mises en page ambitieuses sur grand écran.',
     },
     {
-      num: '04',
-      title: 'Portails Clients & Applications Web Métier',
-      subtitle: 'Authentification sécurisée, tableaux de bord et flux documentaires',
-      details:
-        'Déployez un véritable outil opérationnel pour vos clients ou partenaires : comptes privés, partage de documents, suivi de dossiers et architecture évolutive.',
-      highlights: ['Comptes sécurisés', 'Architecture évolutive', 'Accompagnement technique'],
-      presetType: 'personnalise',
-      tierSlug: 'sur-mesure',
+      icon: MessageSquare,
+      title: 'Accompagnement pendant le projet',
+      desc: 'Échange humain sur votre besoin, validation d’un aperçu en ligne et conseils concrets jusqu’à la livraison.',
+    },
+    {
+      icon: Sliders,
+      title: 'Fonctionnalités adaptées à l’activité',
+      desc: 'Prise de rendez-vous, galerie Avant / Après, carte restaurant, boutique en ligne ou espace client selon vos besoins.',
+    },
+    {
+      icon: Shield,
+      title: 'Optimisation technique',
+      desc: 'Chargement fluide, code propre, certificat de sécurité HTTPS et structure sémantique propice au référencement naturel.',
+    },
+    {
+      icon: TrendingUp,
+      title: 'Possibilité de faire évoluer le site',
+      desc: 'Ajout ultérieur de pages, d’options ou changement de nom de domaine (.fr, .com) sans reconstruire tout le site.',
     },
   ];
 
+  const servicesPoles: {
+    id: string;
+    label: string;
+    siteType: SiteTypeId;
+    design: DesignStyleId;
+    title: string;
+    desc: string;
+    points: string[];
+  }[] = [
+    {
+      id: 'vitrine',
+      label: 'Sites vitrines & métiers',
+      siteType: 'vitrine',
+      design: 'moderne',
+      title: 'Présenter votre savoir-faire et générer des demandes qualifiées',
+      desc: 'Pour les artisans, professions libérales, cabinets et PME qui souhaitent une présence claire, crédible et orientée prise de contact sur mobile comme sur ordinateur.',
+      points: [
+        'Présentation structurée de vos prestations et réalisations',
+        'Formulaire de demande de devis et appel téléphonique direct',
+        'Affichage clair de votre zone d’intervention et de vos coordonnées',
+      ],
+    },
+    {
+      id: 'reservation',
+      label: 'Réservation & rendez-vous',
+      siteType: 'restaurant',
+      design: 'elegant',
+      title: 'Faciliter les réservations et prises de rendez-vous en direct',
+      desc: 'Pour les restaurants, salons de coiffure, instituts, praticiens et activités de service souhaitant recevoir des demandes de créneaux 24h/24 sans commission intermédiaire.',
+      points: [
+        'Consultation fluide des cartes, forfaits ou prestations sur téléphone',
+        'Module de demande de réservation ou prise de rendez-vous',
+        'Plan d’accès interactif et horaires accessibles immédiatement',
+      ],
+    },
+    {
+      id: 'boutique',
+      label: 'Boutiques en ligne',
+      siteType: 'boutique',
+      design: 'ecommerce',
+      title: 'Vendre vos produits dans un cadre professionnel et rassurant',
+      desc: 'Pour les commerçants, créateurs et marques souhaitant présenter leur catalogue, gérer leurs produits simplement et proposer un parcours de commande soigné.',
+      points: [
+        'Catalogue structuré par catégories avec fiches détaillées',
+        'Panier fluide et architecture prête pour le paiement sécurisé',
+        'Gestion autonome des produits, visuels et disponibilités',
+      ],
+    },
+    {
+      id: 'sur-mesure',
+      label: 'Portails & projets spécifiques',
+      siteType: 'entreprise',
+      design: 'corporate',
+      title: 'Concevoir une plateforme adaptée à un cahier des charges précis',
+      desc: 'Pour les structures ayant besoin d’un espace client privé, d’un site multilingue ou d’une organisation éditoriale sur mesure étudiée avec notre équipe.',
+      points: [
+        'Espace membre sécurisé et partage documentaire sur option',
+        'Architecture multilingue ou multi-services évolutive',
+        'Cadrage personnalisé avant lancement du développement',
+      ],
+    },
+  ];
+
+  const processSteps = [
+    {
+      num: '01',
+      title: 'Choix du type de site',
+      desc: 'Sélectionnez la catégorie correspondant à votre activité (artisan, restaurant, boutique, cabinet, immobilier…).',
+    },
+    {
+      num: '02',
+      title: 'Personnalisation du design',
+      desc: 'Choisissez un modèle architectural puis ajustez couleurs, typographies, boutons, menus et mise en page.',
+    },
+    {
+      num: '03',
+      title: 'Sélection des fonctionnalités',
+      desc: 'Définissez vos pages et activez uniquement les fonctionnalités utiles à votre entreprise, avec leur tarif affiché.',
+    },
+    {
+      num: '04',
+      title: 'Vérification du projet',
+      desc: 'Testez l’aperçu en temps réel sur mobile et ordinateur, puis contrôlez le récapitulatif complet de votre projet.',
+    },
+    {
+      num: '05',
+      title: 'Demande de devis',
+      desc: 'Transmettez votre configuration en quelques clics, gratuitement et sans aucun paiement immédiat.',
+    },
+    {
+      num: '06',
+      title: 'Échange avec le client',
+      desc: 'Nous faisons le point ensemble sur vos contenus, vos attentes et vous présentons un aperçu temporaire de validation.',
+    },
+    {
+      num: '07',
+      title: 'Création et livraison',
+      desc: 'Après validation, nous finalisons le site, connectons votre domaine officiel (.fr ou .com) et assurons la mise en ligne.',
+    },
+  ];
+
+  const samplePaidFeatures = useMemo(() => {
+    const picks = [
+      'domain-fr',
+      'domain-com',
+      'photo-gallery',
+      'before-after',
+      'appointments',
+      'booking',
+      'shop',
+      'seo-local-pack',
+    ];
+    return picks
+      .map((slug) => features.find((f) => f.slug === slug && f.enabled))
+      .filter((f): f is NonNullable<typeof f> => Boolean(f));
+  }, [features]);
+
+  const activeService = servicesPoles[activeServiceIdx] || servicesPoles[0];
+  const activeServiceDesign =
+    designs.find((d) => d.id === activeService.design) || designs[0];
+
   return (
-    <div className="relative overflow-hidden">
-      {/* Ambient Precision Lighting */}
+    <div id="accueil" className="relative overflow-x-hidden">
+      {/* Subtle Ambient Studio Glow */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute top-[-180px] left-1/2 -translate-x-1/2 w-[980px] h-[540px] rounded-full blur-[150px] opacity-30"
+        className="pointer-events-none absolute top-[-220px] left-1/2 -translate-x-1/2 w-[920px] h-[500px] rounded-full blur-[160px] opacity-25"
         style={{
           background:
-            'radial-gradient(circle, rgba(99,102,241,0.55) 0%, rgba(34,211,238,0.22) 48%, transparent 75%)',
+            'radial-gradient(circle, rgba(99,102,241,0.48) 0%, rgba(56,189,248,0.14) 52%, transparent 75%)',
         }}
       />
 
-      {/* 1. HERO SECTION */}
-      <section className="relative pt-8 pb-16 sm:pt-14 sm:pb-24 lg:pt-16 lg:pb-28 bg-architectural-grid border-b border-white/[0.07]">
+      {/* =====================================================================
+          1. HERO — PRÉSENTATION COMMERCIALE & COMPOSITION VISUELLE
+      ===================================================================== */}
+      <section className="relative pt-10 pb-16 sm:pt-16 sm:pb-24 lg:pt-20 lg:pb-28 bg-architectural-grid border-b border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
-            {/* Left Copy */}
-            <div className="lg:col-span-6 space-y-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono-tech font-bold text-emerald-300 shadow-lg shadow-emerald-950/30">
-                  <TrendingDown className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>JUSQU’À -{maxDiscountPercent} % MOINS CHER QUE LE MARCHÉ</span>
-                </div>
-                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/12 text-xs font-medium text-indigo-200">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                  <span>{settings.heroBadge}</span>
-                </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+            {/* Editorial Presentation */}
+            <div className="lg:col-span-6 space-y-7 animate-fade-up">
+              <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.09] text-xs font-medium text-slate-300">
+                <span className="w-1.5 h-1.5 rounded-full bg-indigo-400" />
+                <span>{settings.heroBadge}</span>
               </div>
 
-              <h1 className="font-display font-bold text-4xl sm:text-5xl lg:text-[3.35rem] tracking-tight text-white leading-[1.07]">
-                {settings.heroMainTitle}
-              </h1>
-
-              <p className="text-base sm:text-lg text-slate-300/90 leading-relaxed max-w-xl">
-                {settings.heroSubtitle}
-              </p>
-
-              {/* Immediate Above-The-Fold Price & Savings Hook */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/45 via-[#0D1322] to-indigo-950/40 border border-emerald-400/30 shadow-xl shadow-black/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-mono-tech uppercase tracking-wider text-emerald-300 font-semibold">
-                      Offre Direct Studio • Zéro intermédiaire
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-baseline gap-2.5">
-                    <span className="text-sm text-slate-400">Votre site pro dès</span>
-                    <span className="font-mono-tech text-3xl sm:text-4xl font-bold text-white">
-                      {lowestTier.basePrice.toLocaleString('fr-FR')} {settings.currencySymbol}
-                    </span>
-                    <span className="text-xs text-slate-300">HT</span>
-                    <span className="text-sm line-through font-mono-tech text-rose-300/80">
-                      {lowestMarketRef.toLocaleString('fr-FR')} {settings.currencySymbol}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-300">
-                    Économisez dès{' '}
-                    <strong className="text-emerald-300">
-                      {lowestSavingEuro.toLocaleString('fr-FR')} {settings.currencySymbol}
-                    </strong>{' '}
-                    face à une agence classique • Aperçu gratuit avant achat
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    document.getElementById('tarifs')?.scrollIntoView({ behavior: 'smooth' })
-                  }
-                  className="shrink-0 px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <BadgePercent className="w-4 h-4 text-emerald-300" />
-                  <span>Voir tous les prix</span>
-                </button>
+              <div className="space-y-4">
+                <h1 className="font-display font-bold text-3xl sm:text-5xl lg:text-[3.35rem] text-white leading-[1.08] tracking-tight">
+                  {settings.heroMainTitle}
+                </h1>
+                <p className="text-[15.5px] sm:text-lg text-slate-300 leading-relaxed max-w-xl">
+                  {settings.heroSubtitle}
+                </p>
               </div>
 
-              {/* Primary CTAs */}
+              {/* Primary & Secondary Commercial Actions */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-1">
                 <Link
                   to="/configurateur"
-                  className="px-7 py-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-semibold text-sm sm:text-base shadow-xl shadow-indigo-600/25 transition-all flex items-center justify-center gap-2.5"
+                  className="px-6 py-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-[15px] transition-all flex items-center justify-center gap-2.5 shadow-lg shadow-white/5"
                 >
-                  <Sparkles className="w-5 h-5" />
-                  <span>
-                    Créer mon site dès {lowestTier.basePrice} {settings.currencySymbol}
-                  </span>
+                  <span>Créer mon site</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
 
                 <button
                   type="button"
                   onClick={() =>
-                    document.getElementById('tarifs')?.scrollIntoView({ behavior: 'smooth' })
+                    document.getElementById('realisations')?.scrollIntoView({ behavior: 'smooth' })
                   }
-                  className="px-6 py-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-slate-100 font-medium text-sm sm:text-base transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="px-6 py-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/12 text-white font-medium text-[15px] transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>Comparer nos offres (-{maxDiscountPercent} %)</span>
+                  <span>Découvrir nos réalisations</span>
                 </button>
               </div>
 
-              {/* Architectural Trust Strip */}
-              <div className="pt-4 grid grid-cols-3 gap-4 border-t border-white/[0.08]">
+              {/* Clear Presentation of Full Customization & Starting Price */}
+              <div className="pt-6 border-t border-white/[0.07] grid grid-cols-1 sm:grid-cols-3 gap-5">
                 <div>
-                  <div className="font-mono-tech text-lg sm:text-xl font-bold text-emerald-400">
-                    0 {settings.currencySymbol}/mois
+                  <div className="text-xs uppercase tracking-[0.1em] text-slate-400">
+                    Personnalisation
                   </div>
-                  <div className="text-xs text-slate-400 mt-0.5">Sans abonnement imposé</div>
+                  <div className="text-sm font-semibold text-white mt-1">
+                    Design, pages & modules à la carte
+                  </div>
                 </div>
                 <div>
-                  <div className="font-mono-tech text-lg sm:text-xl font-bold text-white">100 %</div>
-                  <div className="text-xs text-slate-400 mt-0.5">Vous êtes propriétaire du site</div>
+                  <div className="text-xs uppercase tracking-[0.1em] text-slate-400">
+                    Prévisualisation
+                  </div>
+                  <div className="text-sm font-semibold text-white mt-1">
+                    Aperçu interactif en temps réel
+                  </div>
                 </div>
                 <div>
-                  <div className="font-mono-tech text-lg sm:text-xl font-bold text-white">En direct</div>
-                  <div className="text-xs text-slate-400 mt-0.5">Testez le rendu avant de payer</div>
+                  <div className="text-xs uppercase tracking-[0.1em] text-slate-400">
+                    Tarif transparent
+                  </div>
+                  <div className="text-sm font-semibold text-white mt-1 font-mono-tech">
+                    À partir de {lowestTier.basePrice} {settings.currencySymbol} HT
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Right Interactive Configurator Stage */}
-            <div className="lg:col-span-6 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <span className="text-xs text-slate-400 flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-                  Testez gratuitement le rendu de votre futur site :
+            {/* Visual Website Composition (Adapted cleanly for Mobile & Ambitious on Desktop) */}
+            <div className="lg:col-span-6 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-slate-400">
+                  Aperçu en direct — testez une direction graphique :
                 </span>
-                <div className="flex items-center gap-1.5">
-                  {(['futuriste', 'luxe', 'elegant', 'moderne'] as DesignStyleId[]).map((st) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'moderne', label: 'Moderne' },
+                      { id: 'luxe', label: 'Luxe' },
+                      { id: 'elegant', label: 'Élégant' },
+                      { id: 'corporate', label: 'Corporate' },
+                    ] as { id: DesignStyleId; label: string }[]
+                  ).map((item) => (
                     <button
-                      key={st}
+                      key={item.id}
                       type="button"
-                      onClick={() => setHeroStyle(st)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-medium capitalize transition-all cursor-pointer ${
-                        heroStyle === st
-                          ? 'bg-indigo-500/25 text-indigo-200 border border-indigo-400/40'
-                          : 'bg-white/[0.03] text-slate-400 border border-white/10 hover:text-white'
+                      onClick={() => setHeroStyle(item.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                        heroStyle === item.id
+                          ? 'bg-white text-slate-950 font-semibold'
+                          : 'bg-white/[0.04] text-slate-300 hover:text-white border border-white/[0.08]'
                       }`}
                     >
-                      {st === 'elegant' ? 'Élégant' : st}
+                      {item.label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="h-[460px] sm:h-[500px] shadow-2xl shadow-black/70 rounded-2xl overflow-hidden">
-                <LiveSitePreview
-                  config={heroPreviewConfig}
-                  designs={designs}
-                  compactChrome
-                />
+              <div className="relative">
+                {/* Main Interactive Website Stage */}
+                <div className="h-[380px] sm:h-[460px] lg:h-[490px] rounded-2xl overflow-hidden shadow-2xl shadow-black/70 border border-white/10">
+                  <LiveSitePreview config={heroPreviewConfig} designs={designs} compactChrome />
+                </div>
+
+                {/* Desktop Floating Synchronized Mobile Card */}
+                <div className="hidden xl:block absolute -bottom-5 -left-6 w-56 rounded-2xl bg-[#0B0E17]/95 backdrop-blur-xl border border-white/15 p-3.5 shadow-2xl">
+                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+                    <span className="flex items-center gap-1.5 text-white font-medium">
+                      <Smartphone className="w-3.5 h-3.5 text-indigo-400" />
+                      Version mobile native
+                    </span>
+                    <span className="font-mono-tech text-[10px] text-emerald-400">100% adapté</span>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-snug">
+                    Menus tactiles, lecture confortable et boutons d’action accessibles au pouce.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 1B. DÉMARRAGE EXPRESS PAR MÉTIER (ZÉRO PAGE BLANCHE, 1 CLIC) */}
-      <section className="py-12 sm:py-16 bg-[#070A12] border-b border-white/[0.07]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div className="space-y-1.5">
-              <span className="text-xs font-mono-tech uppercase tracking-widest text-cyan-400">
-                Facilité maximale • Pré-configuré en 1 clic
-              </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-                Quel est votre métier ? Cliquez, votre site est déjà prêt à personnaliser.
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-400 max-w-md">
-              Couleurs, pages, boutons et fonctionnalités adaptés à votre secteur sont sélectionnés
-              automatiquement pour vous faire gagner du temps.
+      {/* =====================================================================
+          2. PRÉSENTATION DES AVANTAGES & NOS SERVICES
+      ===================================================================== */}
+      <section id="avantages" className="py-16 sm:py-24 border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+          <div className="max-w-3xl space-y-3">
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
+              Notre engagement qualité
+            </span>
+            <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+              Une conception rigoureuse, pensée pour durer et servir votre activité.
+            </h2>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              Chaque site réalisé par {settings.brandName} repose sur une architecture claire, un
+              design travaillé pour votre métier et un accompagnement attentif du premier échange à
+              la mise en ligne.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {QUICK_BUSINESS_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => launchBusinessPreset(preset)}
-                className="group p-3.5 sm:p-4 rounded-2xl bg-[#0C101C] hover:bg-indigo-600/15 border border-white/10 hover:border-indigo-400/50 text-left transition-all cursor-pointer flex flex-col justify-between gap-2"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xl" aria-hidden="true">
-                    {preset.emoji}
-                  </span>
-                  <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-indigo-300 transition-colors" />
-                </div>
-                <div>
-                  <div className="font-display font-bold text-xs sm:text-sm text-white group-hover:text-indigo-200">
-                    {preset.label}
-                  </div>
-                  <div className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">
-                    {preset.shortDesc}
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 2. NOS TARIFS IMBATTABLES & COMPARATIF MARCHÉ (PLACÉ EN HAUT POUR CONVERTIR IMMÉDIATEMENT) */}
-      <section id="tarifs" className="py-16 sm:py-24 bg-[#090C16] border-b border-white/[0.07] relative">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          {/* Header + Big Savings Proof */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="max-w-3xl space-y-3">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono-tech font-bold text-emerald-300">
-                <BadgePercent className="w-4 h-4 text-emerald-400" />
-                <span>TARIFS DIRECT CRÉATEUR • -50 % À -{maxDiscountPercent} % SOUS LES AGENCES</span>
-              </div>
-              <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold text-white leading-tight">
-                Le même niveau d’exigence qu’une grande agence, jusqu’à {maxDiscountPercent} % moins cher.
-              </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Pourquoi payer des milliers d’euros de frais de structure ? Chez{' '}
-                <strong className="text-white">{settings.brandName}</strong>, vous configurez votre
-                site en direct et ne payez que l’essentiel : un design haut de gamme, rapide et rentable dès le premier client.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 shrink-0">
-              <div className="text-[11px] font-mono-tech uppercase text-emerald-300">
-                Économie constatée sur votre projet
-              </div>
-              <div className="font-mono-tech text-2xl sm:text-3xl font-bold text-white mt-0.5">
-                Jusqu’à -{maxSavingEuro.toLocaleString('fr-FR')} {settings.currencySymbol}
-              </div>
-              <div className="text-xs text-slate-300 mt-0.5">
-                Devis détaillé immédiat • Sans engagement
-              </div>
-            </div>
-          </div>
-
-          {/* Visual Duel: Classical Agency vs Us */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="rounded-2xl p-6 border border-rose-500/20 bg-[#0D0F18] space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-mono-tech uppercase tracking-wider text-rose-300/90 font-semibold">
-                  Agence web traditionnelle
-                </span>
-                <span className="font-mono-tech text-sm font-bold text-rose-300 line-through">
-                  1 200 € à 5 000 €+ HT
-                </span>
-              </div>
-              <ul className="space-y-2.5 text-xs sm:text-sm text-slate-400">
-                <li className="flex items-start gap-2.5">
-                  <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  <span>Frais commerciaux, locaux coûteux et intermédiaires répercutés sur votre facture</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  <span>2 à 3 semaines d’attente juste pour obtenir un devis sans aucun aperçu visuel</span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  <span>Abonnements mensuels souvent obligatoires (80 € à 190 €/mois) sans être propriétaire</span>
-                </li>
-              </ul>
-            </div>
-
-            <div className="rounded-2xl p-6 border border-emerald-400/40 bg-gradient-to-br from-emerald-950/35 via-[#0D1422] to-indigo-950/35 space-y-4 shadow-xl shadow-emerald-950/20">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-mono-tech uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
-                  <Zap className="w-4 h-4 text-emerald-400" />
-                  Votre site avec {settings.brandName}
-                </span>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/35 font-mono-tech text-sm font-bold text-emerald-200">
-                  Dès {lowestTier.basePrice} {settings.currencySymbol} HT (-{maxDiscountPercent} %)
-                </span>
-              </div>
-              <ul className="space-y-2.5 text-xs sm:text-sm text-slate-200">
-                <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Tarif direct studio :</strong> zéro intermédiaire, votre budget va 100 % dans la qualité de votre site
-                  </span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Zéro surprise :</strong> vous visualisez votre site en direct sur iPhone & PC avant même de commander
-                  </span>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>
-                    <strong>100 % propriétaire & sans abonnement imposé :</strong> rentabilisé dès vos premiers clients
-                  </span>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          {/* 4 High-Impact Pricing Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
-            {pricingTiers.map((tier) => {
-              const marketRef = tier.marketReferencePrice || tier.basePrice * 4;
-              const savingEuro = Math.max(0, marketRef - tier.basePrice);
-              const savingPct =
-                marketRef > tier.basePrice
-                  ? Math.round((1 - tier.basePrice / marketRef) * 100)
-                  : 0;
-
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-9">
+            {advantages.map((adv) => {
+              const Icon = adv.icon;
               return (
-                <div
-                  key={tier.slug}
-                  className={`relative rounded-2xl p-6 sm:p-7 flex flex-col justify-between border transition-all ${
-                    tier.highlighted
-                      ? 'bg-gradient-to-b from-indigo-950/75 via-[#0F1528] to-[#0B0E1A] border-indigo-400/70 shadow-2xl shadow-indigo-950/50 ring-1 ring-indigo-400/30'
-                      : 'bg-[#0C101D] border-white/12 hover:border-indigo-400/40'
-                  }`}
-                >
-                  {tier.highlighted && (
-                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-gradient-to-r from-indigo-500 to-cyan-500 text-white text-[11px] font-bold uppercase tracking-wider shadow-lg whitespace-nowrap">
-                      ★ Offre la plus choisie
-                    </div>
-                  )}
-
-                  <div className="space-y-5">
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display text-xl font-bold text-white">{tier.name}</h3>
-                        {savingPct > 0 && (
-                          <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono-tech font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-300">
-                            -{savingPct} %
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-300 min-h-[36px] leading-relaxed">
-                        {tier.description}
-                      </p>
-                    </div>
-
-                    {/* Prominent Price & Savings Block */}
-                    <div className="p-4 rounded-xl bg-[#070A13] border border-white/10 space-y-2">
-                      {marketRef > tier.basePrice && (
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-400">Prix agence constaté :</span>
-                          <span className="line-through font-mono-tech text-rose-300/85 font-semibold">
-                            {marketRef.toLocaleString('fr-FR')} {settings.currencySymbol} HT
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-xs text-slate-400">Dès</span>
-                        <span className="font-mono-tech text-4xl font-bold text-white tracking-tight">
-                          {tier.basePrice.toLocaleString('fr-FR')} {settings.currencySymbol}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-300">HT</span>
-                      </div>
-
-                      {savingEuro > 0 && (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono-tech font-semibold text-emerald-300 w-full justify-center">
-                          <span>
-                            Vous économisez {savingEuro.toLocaleString('fr-FR')}{' '}
-                            {settings.currencySymbol}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="text-[11px] text-slate-400 pt-1 text-center border-t border-white/[0.06]">
-                        {tier.includedPages} pages incluses • +{tier.extraPagePrice}{' '}
-                        {settings.currencySymbol}/page supp.
-                      </div>
-                    </div>
-
-                    <ul className="space-y-2.5 pt-1 text-xs text-slate-200">
-                      {tier.includedFeaturesSummary.map((line, i) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                          <span>{line}</span>
-                        </li>
-                      ))}
-                      <li className="flex items-start gap-2 text-indigo-200 font-medium">
-                        <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>100 % propriétaire • 0 € d’abonnement imposé</span>
-                      </li>
-                    </ul>
+                <div key={adv.title} className="space-y-3">
+                  <div className="w-10 h-10 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-indigo-400">
+                    <Icon className="w-5 h-5" />
                   </div>
-
-                  <div className="pt-5 mt-6 border-t border-white/[0.08] space-y-3">
-                    <div className="flex items-center justify-between text-[11px] font-mono-tech text-slate-300">
-                      <span>Livraison estimée :</span>
-                      <span className="text-white font-semibold">{tier.deliveryWeeks}</span>
-                    </div>
-                    <Link
-                      to={`/configurateur?tier=${tier.slug}`}
-                      className={`w-full py-3.5 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
-                        tier.highlighted
-                          ? 'bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-lg shadow-indigo-600/30'
-                          : 'bg-indigo-600/20 hover:bg-indigo-600 text-white border border-indigo-400/35'
-                      }`}
-                    >
-                      <span>Profiter de cette offre</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
-                  </div>
+                  <h3 className="font-display text-base sm:text-lg font-semibold text-white">
+                    {adv.title}
+                  </h3>
+                  <p className="text-sm text-slate-400 leading-relaxed">{adv.desc}</p>
                 </div>
               );
             })}
-          </div>
 
-          {/* Interactive ROI & Payback Calculator ("Donne envie d'acheter") */}
-          {(() => {
-            const clientsToPayOff = Math.max(1, Math.ceil(lowestTier.basePrice / avgClientValue));
-            const yearlyRevenue = avgClientValue * monthlyNewClients * 12;
-            return (
-              <div className="rounded-2xl border border-indigo-400/30 bg-gradient-to-br from-[#0E1528] via-[#0B101E] to-emerald-950/30 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                <div className="lg:col-span-7 space-y-5">
-                  <div className="space-y-1.5">
-                    <span className="text-xs font-mono-tech uppercase tracking-wider text-emerald-300 font-bold">
-                      Simulateur de rentabilité immédiate
-                    </span>
-                    <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
-                      En combien de clients votre site est-il 100 % remboursé ?
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-300">
-                      Un site professionnel travaille pour vous 24h/24 sur Google et mobile, sans jamais prendre de congés ni vous facturer d’abonnement mensuel.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                    <div className="p-4 rounded-xl bg-[#070A12] border border-white/10 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-300">Panier / client moyen :</span>
-                        <strong className="font-mono-tech text-base text-white">
-                          {avgClientValue} {settings.currencySymbol}
-                        </strong>
-                      </div>
-                      <input
-                        type="range"
-                        min={25}
-                        max={600}
-                        step={5}
-                        value={avgClientValue}
-                        onChange={(e) => setAvgClientValue(Number(e.target.value))}
-                        className="w-full accent-emerald-400 cursor-pointer"
-                      />
-                      <div className="flex justify-between text-[10px] text-slate-500 font-mono-tech">
-                        <span>25 €</span>
-                        <span>300 €</span>
-                        <span>600 €+</span>
-                      </div>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-[#070A12] border border-white/10 space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-300">Nouveaux clients / mois :</span>
-                        <strong className="font-mono-tech text-base text-white">
-                          +{monthlyNewClients} clients
-                        </strong>
-                      </div>
-                      <input
-                        type="range"
-                        min={1}
-                        max={25}
-                        step={1}
-                        value={monthlyNewClients}
-                        onChange={(e) => setMonthlyNewClients(Number(e.target.value))}
-                        className="w-full accent-indigo-400 cursor-pointer"
-                      />
-                      <div className="flex justify-between text-[10px] text-slate-500 font-mono-tech">
-                        <span>1 / mois</span>
-                        <span>10 / mois</span>
-                        <span>25 / mois</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="lg:col-span-5 rounded-2xl bg-[#070A13] border border-emerald-400/35 p-5 sm:p-6 space-y-4 text-center">
-                  <div>
-                    <div className="text-xs text-slate-400">
-                      Votre site dès {lowestTier.basePrice} {settings.currencySymbol} est remboursé en seulement
-                    </div>
-                    <div className="font-mono-tech text-3xl sm:text-4xl font-bold text-emerald-400 mt-1">
-                      {clientsToPayOff} {clientsToPayOff === 1 ? 'seul client' : 'clients'} !
-                    </div>
-                  </div>
-                  <div className="pt-3 border-t border-white/10">
-                    <div className="text-xs text-slate-400">Potentiel généré sur 12 mois :</div>
-                    <div className="font-mono-tech text-2xl font-bold text-white mt-0.5">
-                      +{yearlyRevenue.toLocaleString('fr-FR')} {settings.currencySymbol}{' '}
-                      <span className="text-xs font-normal text-slate-400">/ an</span>
-                    </div>
-                  </div>
-                  <Link
-                    to="/configurateur"
-                    className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <span>Lancer mon site & capter ces clients</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
+            {/* Direct CTA Tile */}
+            <div className="p-6 rounded-2xl surface-card flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <span className="text-xs font-mono-tech text-indigo-400">Simulateur en ligne</span>
+                <h3 className="font-display text-base sm:text-lg font-semibold text-white">
+                  Composez librement votre cahier des charges
+                </h3>
+                <p className="text-sm text-slate-400 leading-relaxed">
+                  Testez les styles, sélectionnez vos pages et visualisez votre budget en direct.
+                </p>
               </div>
-            );
-          })()}
-
-          {/* Triple Garantie Sérénité */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-1.5">
-              <div className="text-xs font-mono-tech text-emerald-300 font-bold uppercase">
-                ✓ Garantie 1 • Zéro abonnement caché
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Vous payez la création une seule fois. Aucun loyer mensuel obligatoire : le site vous appartient à 100 %.
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-1.5">
-              <div className="text-xs font-mono-tech text-cyan-300 font-bold uppercase">
-                ✓ Garantie 2 • Clé en main sans effort
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Pas d’idée de texte ni de photos ? On peut tout rédiger et illustrer pour vous. Vous n’avez aucune compétence technique à avoir.
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-1.5">
-              <div className="text-xs font-mono-tech text-indigo-300 font-bold uppercase">
-                ✓ Garantie 3 • Devis & Aperçu 100 % gratuits
-              </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Configurez toutes vos options librement : vous recevez votre chiffrage précis sans carte bancaire et sans aucun engagement.
-              </p>
+              <Link
+                to="/configurateur"
+                className="inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-indigo-300 transition-colors"
+              >
+                <span>Personnaliser mon projet</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. AVANTAGES D'UN SITE PROFESSIONNEL SUR MESURE */}
-      <section id="avantages" className="py-20 sm:py-28 border-b border-white/[0.07]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-28">
-              <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                Valeur stratégique
+      {/* =====================================================================
+          2B. NOS SERVICES — SOLUTIONS PAR BESOIN MÉTIER
+      ===================================================================== */}
+      <section id="services" className="py-16 sm:py-24 bg-[#080A11] border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-2xl space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
+                Nos services
               </span>
-              <h2 className="font-display text-3xl sm:text-4xl font-bold text-white leading-tight">
-                Pourquoi investir dans un site conçu exactement pour votre activité ?
+              <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+                Des architectures adaptées à chaque modèle d’entreprise.
               </h2>
-              <p className="text-slate-400 leading-relaxed text-sm sm:text-base">
-                Un modèle générique ressemble à celui de vos concurrents. Un site conçu sur mesure
-                traduit fidèlement votre exigence, inspire immédiatement confiance à vos visiteurs
-                et transforme leur attention en demandes concrètes.
+            </div>
+
+            {/* Service Selector Pills */}
+            <div className="flex flex-wrap gap-2">
+              {servicesPoles.map((pole, idx) => (
+                <button
+                  key={pole.id}
+                  type="button"
+                  onClick={() => setActiveServiceIdx(idx)}
+                  className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all cursor-pointer ${
+                    activeServiceIdx === idx
+                      ? 'bg-white text-slate-950 font-semibold'
+                      : 'bg-white/[0.04] text-slate-300 hover:text-white border border-white/[0.08]'
+                  }`}
+                >
+                  {pole.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center surface-card rounded-3xl p-6 sm:p-10">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="space-y-3">
+                <span className="text-xs font-mono-tech uppercase tracking-wider text-indigo-400">
+                  {activeService.label}
+                </span>
+                <h3 className="font-display text-xl sm:text-3xl font-bold text-white leading-snug">
+                  {activeService.title}
+                </h3>
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                  {activeService.desc}
+                </p>
+              </div>
+
+              <ul className="space-y-3">
+                {activeService.points.map((pt) => (
+                  <li key={pt} className="flex items-start gap-3 text-sm text-slate-200">
+                    <Check className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <Link
+                  to={`/configurateur?type=${activeService.siteType}`}
+                  className="px-5 py-3 rounded-xl bg-white hover:bg-slate-100 text-slate-950 text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                >
+                  <span>Personnaliser ce type de site</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="px-5 py-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-sm font-medium text-slate-200 transition-colors cursor-pointer"
+                >
+                  Discuter de mon projet
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5">
+              {activeServiceDesign && (
+                <div className="space-y-3">
+                  <MiniDesignThumbnail
+                    design={activeServiceDesign}
+                    titleOverride={activeService.label}
+                    tall
+                  />
+                  <div className="flex items-center justify-between text-xs text-slate-400 px-1">
+                    <span>Aperçu d’architecture : style {activeServiceDesign.name}</span>
+                    <span>100 % personnalisable</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          3. PORTFOLIO — GALERIE DE DÉMONSTRATIONS IDENTIFIÉES
+      ===================================================================== */}
+      <section id="realisations" className="py-16 sm:py-24 border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-3xl space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
+                Portfolio & Démonstrations
+              </span>
+              <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+                Explorez nos démonstrations d’architectures et d’univers graphiques.
+              </h2>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                Découvrez des exemples concrets de mises en page conçues par notre studio pour
+                différents secteurs. Chaque démonstration peut être explorée en direct et servir de
+                point de départ à votre propre site.
+              </p>
+            </div>
+
+            <Link
+              to="/configurateur"
+              className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-sm font-medium text-white transition-colors self-start lg:self-auto"
+            >
+              <LayoutTemplate className="w-4 h-4 text-indigo-400" />
+              <span>Découvrir tous les modèles</span>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
+            {showcase.map((proj) => {
+              const tpl = designs.find((d) => d.id === proj.designStyle) || designs[0];
+              return (
+                <article
+                  key={proj.id}
+                  className="group rounded-2xl surface-card overflow-hidden flex flex-col justify-between hover:border-white/20 transition-all"
+                >
+                  <div>
+                    {/* Visual Website Preview */}
+                    <div className="p-3 pb-0">
+                      {tpl && (
+                        <div className="relative overflow-hidden rounded-xl">
+                          <MiniDesignThumbnail
+                            design={tpl}
+                            accentOverride={proj.accentColor}
+                            bgOverride={proj.bgColor}
+                            titleOverride={proj.title.split('—')[0].trim()}
+                          />
+                          <div className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-md bg-black/75 backdrop-blur-md border border-white/15 text-[10.5px] font-medium text-slate-200">
+                            Démonstration studio
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Metadata */}
+                    <div className="p-5 space-y-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-indigo-300 font-medium">{proj.clientSector}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-white/[0.05] text-slate-300 font-mono-tech text-[11px]">
+                          Style {tpl?.name || proj.designStyle}
+                        </span>
+                      </div>
+
+                      <h3 className="font-display text-lg font-bold text-white leading-snug">
+                        {proj.title}
+                      </h3>
+
+                      <p className="text-sm text-slate-400 leading-relaxed">{proj.summary}</p>
+
+                      {/* Main Features */}
+                      <div className="pt-1 flex flex-wrap gap-1.5">
+                        {proj.featuresUsed.slice(0, 4).map((fSlug) => (
+                          <span
+                            key={fSlug}
+                            className="px-2.5 py-1 rounded-md bg-white/[0.035] border border-white/[0.06] text-[11.5px] text-slate-300"
+                          >
+                            {getFeatureLabel(fSlug)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-5 pb-5 pt-3 border-t border-white/[0.06] flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDemoViewport('desktop');
+                        setInspectedDemo(proj);
+                      }}
+                      className="flex-1 py-2.5 px-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-white text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <Eye className="w-4 h-4 text-indigo-400" />
+                      <span>Découvrir le projet</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => launchShowcaseInConfigurator(proj)}
+                      className="py-2.5 px-3.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      title="Personnaliser à partir de cette démonstration"
+                    >
+                      <span>Adapter</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          4. PROCESSUS DE CRÉATION EN 7 ÉTAPES (#methode)
+      ===================================================================== */}
+      <section id="methode" className="py-16 sm:py-24 bg-[#080A11] border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div className="max-w-3xl space-y-3">
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
+              Notre méthode
+            </span>
+            <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+              Un parcours clair en 7 étapes, de votre première idée à la mise en ligne.
+            </h2>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              Tout est pensé pour vous permettre d’avancer sereinement, sans jargon technique et
+              avec une visibilité complète à chaque étape.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {processSteps.map((st) => (
+              <div
+                key={st.num}
+                className="p-6 rounded-2xl surface-card flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-3">
+                  <span className="inline-block font-mono-tech text-xs font-bold px-2.5 py-1 rounded-md bg-indigo-500/15 text-indigo-300">
+                    Étape {st.num}
+                  </span>
+                  <h3 className="font-display text-base sm:text-lg font-bold text-white">
+                    {st.title}
+                  </h3>
+                  <p className="text-sm text-slate-400 leading-relaxed">{st.desc}</p>
+                </div>
+              </div>
+            ))}
+
+            {/* Step 7+ Launch Action Card */}
+            <div className="p-6 rounded-2xl bg-gradient-to-br from-indigo-600/20 via-[#0E1324] to-[#0A0D18] border border-indigo-400/30 flex flex-col justify-between gap-5">
+              <div className="space-y-2">
+                <span className="text-xs font-mono-tech uppercase tracking-wider text-indigo-300">
+                  Prêt à commencer ?
+                </span>
+                <h3 className="font-display text-lg font-bold text-white">
+                  Configurez votre projet à votre rythme
+                </h3>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  Vos choix sont conservés automatiquement pendant votre navigation. Aucun
+                  engagement financier.
+                </p>
+              </div>
+              <Link
+                to="/configurateur"
+                className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Créer mon site</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          5. PRÉSENTATION COMMERCIALE — POURQUOI INVESTIR DANS UN SITE PRO
+      ===================================================================== */}
+      <section className="py-16 sm:py-24 border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+            <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-24">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
+                Impact commercial
+              </span>
+              <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+                Pourquoi investir dans un site Internet professionnel aujourd’hui ?
+              </h2>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                Avant d’appeler une entreprise, de pousser la porte d’un commerce ou de signer un
+                devis, la majorité des clients consultent votre présence en ligne sur leur
+                téléphone. Un site soigné devient votre meilleur relais commercial au quotidien.
               </p>
               <div className="pt-2">
                 <Link
                   to="/configurateur"
-                  className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-300 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-sm font-semibold text-white transition-colors"
                 >
-                  <span>Composer l’architecture de mon futur site</span>
-                  <ArrowUpRight className="w-4 h-4" />
+                  <span>Obtenir mon devis personnalisé</span>
+                  <ArrowRight className="w-4 h-4 text-indigo-400" />
                 </Link>
               </div>
             </div>
 
-            {/* Clean Architectural Ledger Rows (Zero bloated card spam) */}
-            <div className="lg:col-span-7 divide-y divide-white/[0.08] border-y border-white/[0.08]">
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6">
               {[
                 {
-                  icon: Palette,
-                  title: 'Identité singulière & Crédibilité immédiate',
-                  desc: 'En moins de trois secondes, vos visiteurs jugent le sérieux de votre entreprise. Vos couleurs, votre typographie et votre structure reflètent votre véritable niveau de qualité.',
-                  metric: 'Image sur mesure',
+                  title: 'Crédibilité immédiate',
+                  desc: 'Une interface propre, cohérente et rapide rassure instantanément vos prospects sur le sérieux et la fiabilité de votre entreprise.',
                 },
                 {
-                  icon: Gauge,
-                  title: 'Vitesse d’affichage & Référencement naturel',
-                  desc: 'Code propre et allégé, structure sémantique rigoureuse et performances optimales pour maximiser votre visibilité sur les moteurs de recherche.',
-                  metric: 'Architecture haute performance',
+                  title: 'Visibilité sur Internet',
+                  desc: 'Soyez trouvable lorsque des clients recherchent votre métier, votre nom ou vos prestations dans votre ville et votre secteur.',
                 },
                 {
-                  icon: Smartphone,
-                  title: 'Ergonomie native sur iPhone, Smartphone & Tablette',
-                  desc: 'Plus de 68 % des consultations web s’effectuent sur mobile. Chaque bouton, menu et formulaire est calibré pour une navigation tactile fluide.',
-                  metric: '100 % Mobile-First',
+                  title: 'Présentation claire des services',
+                  desc: 'Expliquez précisément vos offres, vos réalisations, vos tarifs ou votre carte sans dépendre uniquement des réseaux sociaux.',
                 },
                 {
-                  icon: Lock,
-                  title: 'Évolutivité & Propriété complète',
-                  desc: 'Votre plateforme évolue au rythme de votre croissance : ajout de nouvelles pages, boutique en ligne, réservation ou espace client, sans repartir de zéro.',
-                  metric: 'Pérennité garantie',
+                  title: 'Réception de demandes qualifiées',
+                  desc: 'Captez des demandes de devis, d’appels ou de rendez-vous structurées avec toutes les informations utiles pour répondre vite.',
                 },
-              ].map((item, idx) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={idx}
-                    className="py-7 flex flex-col sm:flex-row sm:items-start gap-5 group"
-                  >
-                    <div className="w-11 h-11 rounded-xl bg-indigo-500/10 border border-indigo-400/20 flex items-center justify-center shrink-0 text-indigo-300 group-hover:bg-indigo-500/20 transition-colors">
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <div className="flex-1 space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-lg font-display font-semibold text-white">
-                          {item.title}
-                        </h3>
-                        <span className="text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-slate-300">
-                          {item.metric}
-                        </span>
-                      </div>
-                      <p className="text-sm text-slate-400 leading-relaxed">{item.desc}</p>
-                    </div>
-                  </div>
-                );
-              })}
+                {
+                  title: 'Disponibilité permanente 24h/24',
+                  desc: 'Vos horaires, coordonnées, réponses aux questions fréquentes et formulaires restent accessibles soir et week-end.',
+                },
+                {
+                  title: 'Différenciation concurrentielle',
+                  desc: 'Démarquez-vous des pages génériques ou obsolètes grâce à une identité visuelle pensée spécifiquement pour votre activité.',
+                },
+              ].map((item) => (
+                <div key={item.title} className="p-6 rounded-2xl surface-card space-y-2.5">
+                  <h3 className="font-display text-base sm:text-lg font-bold text-white">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-slate-400 leading-relaxed">{item.desc}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. NOS SERVICES SUR MESURE (Interactive Split Explorer) */}
-      <section id="services" className="py-20 sm:py-28 bg-[#090B13] border-b border-white/[0.07]">
+      {/* =====================================================================
+          6. TARIFICATION & TRANSPARENCE (#tarifs)
+      ===================================================================== */}
+      <section id="tarifs" className="py-16 sm:py-24 bg-[#080A11] border-b border-white/[0.06]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="max-w-3xl space-y-3">
-            <span className="text-xs font-mono-tech uppercase tracking-widest text-cyan-400">
-              Savoir-faire & Ingénierie
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
+              Nos tarifs
             </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
-              Une maîtrise complète, du design d’interface au développement métier.
+            <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+              Une tarification lisible, cohérente et sans frais cachés.
             </h2>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              Les tarifs ci-dessous sont exactement ceux appliqués dans notre configurateur. Vous
+              connaissez le prix de départ, ce qui est inclus et le coût exact de chaque option
+              supplémentaire avant de demander votre devis.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            <div className="lg:col-span-5 flex flex-col justify-between divide-y divide-white/[0.07] border border-white/10 rounded-2xl bg-[#0C0F1A] overflow-hidden">
-              {servicesList.map((srv, idx) => {
-                const active = activeServiceIdx === idx;
-                const matchedTier = pricingTiers.find((t) => t.slug === srv.tierSlug) || lowestTier;
-                return (
-                  <button
-                    key={srv.num}
-                    type="button"
-                    onClick={() => setActiveServiceIdx(idx)}
-                    className={`p-5 sm:p-6 text-left transition-all cursor-pointer flex items-start gap-4 ${
-                      active
-                        ? 'bg-indigo-500/[0.11] border-l-2 border-l-indigo-400'
-                        : 'hover:bg-white/[0.03]'
+          {/* 4 Coherent Pricing Tiers */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
+            {pricingTiers.map((tier) => (
+              <div
+                key={tier.slug}
+                className={`rounded-2xl p-6 sm:p-7 flex flex-col justify-between transition-all ${
+                  tier.highlighted
+                    ? 'bg-gradient-to-b from-[#13192E] to-[#0B0F1C] border border-indigo-400/50 shadow-xl shadow-indigo-950/30'
+                    : 'surface-card'
+                }`}
+              >
+                <div className="space-y-5">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="font-display text-xl font-bold text-white">{tier.name}</h3>
+                      {tier.highlighted && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/20 text-indigo-200 border border-indigo-400/30">
+                          Recommandé
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-slate-400 leading-relaxed min-h-[42px]">
+                      {tier.description}
+                    </p>
+                  </div>
+
+                  {/* Clean Price Block — Zero Fake Crossed-out Price */}
+                  <div className="py-4 border-y border-white/[0.07] space-y-1">
+                    <div className="text-xs text-slate-400">
+                      {tier.isCustomQuote ? 'Sur devis personnalisé, dès' : 'Prix de départ'}
+                    </div>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono-tech text-3xl sm:text-4xl font-bold text-white">
+                        {tier.basePrice.toLocaleString('fr-FR')} {settings.currencySymbol}
+                      </span>
+                      <span className="text-xs font-medium text-slate-400">HT</span>
+                    </div>
+                    <div className="text-xs text-slate-400 pt-1">
+                      {tier.includedPages} pages incluses • +{tier.extraPagePrice}{' '}
+                      {settings.currencySymbol} HT / page supp.
+                    </div>
+                  </div>
+
+                  {/* Included Prestations */}
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                      Prestations incluses
+                    </div>
+                    <ul className="space-y-2.5 text-sm text-slate-300">
+                      {tier.includedFeaturesSummary.map((line, i) => (
+                        <li key={i} className="flex items-start gap-2.5">
+                          <Check className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="pt-6 mt-6 border-t border-white/[0.07] space-y-3.5">
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-slate-500" />
+                      Délai indicatif
+                    </span>
+                    <span className="text-slate-200 font-medium">{tier.deliveryWeeks}</span>
+                  </div>
+
+                  <Link
+                    to={`/configurateur?tier=${tier.slug}`}
+                    className={`w-full py-3 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                      tier.highlighted
+                        ? 'bg-white hover:bg-slate-100 text-slate-950'
+                        : 'bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/10'
                     }`}
                   >
-                    <span className="font-mono-tech text-xs text-indigo-400 pt-1">{srv.num}</span>
-                    <div className="space-y-1 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="font-display font-semibold text-base text-white">
-                          {srv.title}
-                        </div>
-                        <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 font-mono-tech text-[11px] font-bold text-emerald-300">
-                          Dès {matchedTier.basePrice} {settings.currencySymbol}
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-400">{srv.subtitle}</div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-gradient-to-br from-[#101424] to-[#0A0D17] p-7 sm:p-10 flex flex-col justify-between gap-8">
-              {(() => {
-                const activeSrv = servicesList[activeServiceIdx];
-                const matchedTier =
-                  pricingTiers.find((t) => t.slug === activeSrv.tierSlug) || lowestTier;
-                const mktPrice = matchedTier.marketReferencePrice || matchedTier.basePrice * 4;
-                return (
-                  <>
-                    <div className="space-y-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="inline-flex items-center gap-2 text-xs font-mono-tech text-cyan-300 bg-cyan-500/10 border border-cyan-400/20 px-3 py-1 rounded-full">
-                          <Code2 className="w-3.5 h-3.5" />
-                          <span>Pôle d’expertise {activeSrv.num}</span>
-                        </div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-xs font-mono-tech text-emerald-300">
-                          <span>Dès</span>
-                          <strong className="text-white font-bold">
-                            {matchedTier.basePrice} {settings.currencySymbol} HT
-                          </strong>
-                          <span className="line-through text-rose-300/80">
-                            {mktPrice.toLocaleString('fr-FR')} {settings.currencySymbol}
-                          </span>
-                        </div>
-                      </div>
-                      <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
-                        {activeSrv.title}
-                      </h3>
-                      <p className="text-slate-300 leading-relaxed text-sm sm:text-base">
-                        {activeSrv.details}
-                      </p>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                        {activeSrv.highlights.map((h) => (
-                          <div
-                            key={h}
-                            className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-2"
-                          >
-                            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                            <span>{h}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-                      <span className="text-xs text-slate-300">
-                        Configurez ce type de site en direct dès{' '}
-                        <strong className="text-emerald-300">
-                          {matchedTier.basePrice} {settings.currencySymbol} HT
-                        </strong>{' '}
-                        :
-                      </span>
-                      <Link
-                        to={`/configurateur?type=${activeSrv.presetType}`}
-                        className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                      >
-                        <span>Personnaliser & voir mon tarif</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </Link>
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. EXEMPLES DE RÉALISATIONS */}
-      <section id="realisations" className="py-20 sm:py-28 border-b border-white/[0.07]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-            <div className="space-y-3 max-w-2xl">
-              <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                Inspirations & Réalisations
-              </span>
-              <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
-                Des univers contrastés, façonnés pour chaque secteur.
-              </h2>
-              <p className="text-sm sm:text-base text-slate-400">
-                Explorez quelques architectures types et chargez celle qui vous inspire directement
-                dans le configurateur pour la personnaliser à votre image.
-              </p>
-            </div>
-            <Link
-              to="/configurateur"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-sm font-medium text-white self-start md:self-auto"
-            >
-              <Compass className="w-4 h-4 text-indigo-400" />
-              <span>Partir d’une page blanche</span>
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
-            {showcase.map((proj) => (
-              <article
-                key={proj.id}
-                className="group rounded-2xl border border-white/10 bg-[#0B0E18] overflow-hidden flex flex-col justify-between hover:border-indigo-400/40 transition-all"
-              >
-                {/* Architectural Visual Banner */}
-                <div
-                  className="p-6 sm:p-7 border-b border-white/10 relative overflow-hidden"
-                  style={{ backgroundColor: proj.bgColor }}
-                >
-                  <div
-                    className="absolute -right-10 -top-10 w-44 h-44 rounded-full blur-3xl opacity-30"
-                    style={{ backgroundColor: proj.accentColor }}
-                  />
-                  <div className="relative z-10 flex items-center justify-between gap-2 mb-6">
-                    <span
-                      className="px-2.5 py-1 rounded-md text-[11px] font-semibold uppercase tracking-wider"
-                      style={{
-                        backgroundColor: `${proj.accentColor}22`,
-                        color: proj.accentColor,
-                      }}
-                    >
-                      {proj.clientSector}
-                    </span>
-                    <span className="text-[11px] font-mono-tech text-slate-300/80 capitalize px-2.5 py-1 rounded bg-black/40 border border-white/10">
-                      Style {proj.designStyle}
-                    </span>
-                  </div>
-
-                  <div className="relative z-10 space-y-2">
-                    <h3 className="font-display text-2xl font-bold text-white">{proj.title}</h3>
-                    <p className="text-xs font-mono-tech text-slate-300/90">{proj.metrics}</p>
-                  </div>
+                    <span>Configurer cette formule</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
                 </div>
-
-                {/* Details & Preload Action */}
-                <div className="p-6 sm:p-7 space-y-5 flex-1 flex flex-col justify-between">
-                  <p className="text-sm text-slate-300 leading-relaxed">{proj.summary}</p>
-
-                  <div className="pt-3 border-t border-white/[0.07] flex items-center justify-between gap-3">
-                    <span className="text-xs text-slate-400">
-                      {proj.featuresUsed.length} modules métiers intégrés
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => preloadShowcaseIntoConfigurator(proj)}
-                      className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-indigo-300 hover:text-white transition-colors cursor-pointer"
-                    >
-                      <span>Personnaliser ce modèle</span>
-                      <ArrowUpRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 5. ÉTAPES DE COMMANDE */}
-      <section id="etapes" className="py-20 sm:py-28 bg-[#090B13] border-b border-white/[0.07]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
-          <div className="max-w-2xl space-y-3">
-            <span className="text-xs font-mono-tech uppercase tracking-widest text-cyan-400">
-              Parcours transparent
-            </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
-              De votre vision à la mise en ligne, en 4 étapes maîtrisées.
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[
-              {
-                step: '01',
-                title: 'Configuration visuelle',
-                desc: 'Choisissez votre type de site, votre style, vos couleurs, vos pages et vos fonctionnalités avec aperçu en direct.',
-              },
-              {
-                step: '02',
-                title: 'Sauvegarde & Devis',
-                desc: 'Enregistrez votre projet dans votre espace personnel et demandez votre devis détaillé en un clic.',
-              },
-              {
-                step: '03',
-                title: 'Validation & Commande',
-                desc: 'Consultez la proposition chiffrée par notre équipe, ajustez votre configuration si besoin et validez votre commande.',
-              },
-              {
-                step: '04',
-                title: 'Réalisation & Livraison',
-                desc: 'Suivez chaque jalon de développement depuis votre espace client jusqu’aux tests finaux et à la mise en ligne.',
-              },
-            ].map((item) => (
-              <div
-                key={item.step}
-                className="relative p-6 rounded-2xl border border-white/10 bg-[#0D101C] space-y-4"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono-tech text-2xl font-bold text-indigo-400">
-                    {item.step}
-                  </span>
-                  <Layers className="w-4 h-4 text-slate-500" />
-                </div>
-                <h3 className="font-display text-lg font-bold text-white">{item.title}</h3>
-                <p className="text-sm text-slate-400 leading-relaxed">{item.desc}</p>
               </div>
             ))}
           </div>
+
+          {/* Transparency Grid: Options à la carte + Frais récurrents & abonnements externes */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-7 p-6 sm:p-7 rounded-2xl surface-card space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-lg font-bold text-white">
+                  Exemples d’options supplémentaires à la carte
+                </h3>
+                <span className="text-xs text-slate-400">
+                  Facturées uniquement si sélectionnées
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {samplePaidFeatures.map((feat) => (
+                  <div
+                    key={feat.slug}
+                    className="px-3.5 py-2.5 rounded-xl bg-white/[0.025] border border-white/[0.06] flex items-center justify-between gap-3 text-sm"
+                  >
+                    <span className="text-slate-200 truncate">{feat.name}</span>
+                    <span className="font-mono-tech text-xs font-semibold text-indigo-300 shrink-0">
+                      +{feat.price} {settings.currencySymbol} HT
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-slate-400">
+                Les {features.filter((f) => f.enabled).length} fonctionnalités disponibles (dont le
+                formulaire de contact, l’appel mobile en 1 clic, les réseaux sociaux et la connexion
+                d’un domaine existant inclus à 0 €) sont consultables dans l’étape 5 du
+                configurateur.
+              </p>
+            </div>
+
+            <div className="lg:col-span-5 p-6 sm:p-7 rounded-2xl surface-card space-y-4">
+              <h3 className="font-display text-lg font-bold text-white">
+                Transparence sur les frais récurrents & services externes
+              </h3>
+              <ul className="space-y-3 text-sm text-slate-300 leading-relaxed">
+                <li className="flex items-start gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Aucun abonnement imposé :</strong> la création de
+                    votre site est facturée une seule fois selon votre devis validé.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Globe className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Nom de domaine :</strong> si vous choisissez un
+                    nouveau domaine (.fr à 12 € ou .com à 18 €), son renouvellement annuel à partir
+                    de la 2e année reste de cet ordre (~12 € à 18 €/an).
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Layers className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-white">Outils externes éventuels :</strong> seuls des
+                    services tiers spécifiques choisis par vos soins (ex. logiciel d’e-mailing
+                    externe, commission bancaire Stripe sur vos ventes en ligne) relèvent de leur
+                    propre éditeur.
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* 7. FAQ */}
-      <section id="faq" className="py-20 sm:py-28 bg-[#090B13] border-b border-white/[0.07]">
+      {/* =====================================================================
+          7. FAQ PERTINENTE & TRANSPARENTE (#faq)
+      ===================================================================== */}
+      <section id="faq" className="py-16 sm:py-24 border-b border-white/[0.06]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="text-center space-y-3">
-            <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
               Questions fréquentes
             </span>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
-              Tout savoir avant de concevoir votre projet.
+            <h2 className="font-display text-2xl sm:text-4xl font-bold text-white">
+              Tout savoir avant de lancer votre projet
             </h2>
+            <p className="text-sm sm:text-base text-slate-400">
+              Des réponses claires et conformes à nos véritables prestations.
+            </p>
           </div>
 
-          <div className="divide-y divide-white/10 border border-white/10 rounded-2xl bg-[#0C0F1A] overflow-hidden">
-            {faqs.map((faq) => {
-              const isOpen = openFaqId === faq.id;
+          <div className="divide-y divide-white/[0.07] rounded-2xl surface-card overflow-hidden">
+            {faqs.map((item) => {
+              const isOpen = openFaqId === item.id;
               return (
-                <div key={faq.id}>
+                <div key={item.id}>
                   <button
                     type="button"
-                    onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                    className="w-full px-6 py-5 text-left flex items-center justify-between gap-4 hover:bg-white/[0.02] transition-colors cursor-pointer"
+                    onClick={() => setOpenFaqId(isOpen ? null : item.id)}
+                    className="w-full px-5 sm:px-7 py-5 text-left flex items-center justify-between gap-4 hover:bg-white/[0.02] transition-colors cursor-pointer"
                     aria-expanded={isOpen}
                   >
-                    <span className="font-display font-semibold text-sm sm:text-base text-white">
-                      {faq.question}
+                    <span className="font-display font-semibold text-[15px] sm:text-base text-white">
+                      {item.question}
                     </span>
                     <ChevronDown
-                      className={`w-5 h-5 text-slate-400 shrink-0 transition-transform ${
+                      className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${
                         isOpen ? 'rotate-180 text-indigo-400' : ''
                       }`}
                     />
                   </button>
                   {isOpen && (
-                    <div className="px-6 pb-5 text-sm text-slate-300 leading-relaxed">
-                      {faq.answer}
+                    <div className="px-5 sm:px-7 pb-6 text-sm sm:text-[15px] text-slate-300 leading-relaxed animate-fade-up">
+                      {item.answer}
                     </div>
                   )}
                 </div>
@@ -1094,41 +1130,347 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* FINAL CALL TO ACTION BANNER */}
-      <section className="py-20 sm:py-24">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-emerald-950/40 via-indigo-950/60 to-[#080B14] p-8 sm:p-12 lg:p-14 text-center space-y-6 relative overflow-hidden">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono-tech font-bold text-emerald-300">
-              <span>DÈS {lowestTier.basePrice} {settings.currencySymbol} HT • JUSQU’À -{maxDiscountPercent} % SOUS LES TARIFS AGENCE</span>
+      {/* =====================================================================
+          8. CONTACT & ÉCHANGE SUR VOTRE PROJET (#contact)
+      ===================================================================== */}
+      <section id="contact" className="py-16 sm:py-24 bg-[#080A11]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+            {/* Left Info */}
+            <div className="lg:col-span-5 space-y-6">
+              <div className="space-y-3">
+                <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
+                  Contact & Devis
+                </span>
+                <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+                  Discutons de votre futur site Internet.
+                </h2>
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                  Vous avez une question précise avant de configurer votre site, ou vous préférez
+                  nous présenter directement votre besoin ? Écrivez-nous via ce formulaire : votre
+                  demande est enregistrée et étudiée par notre équipe.
+                </p>
+              </div>
+
+              <div className="space-y-3.5 pt-2 text-sm text-slate-300">
+                <a
+                  href={`mailto:${settings.contactEmail}`}
+                  className="flex items-center gap-3 hover:text-white transition-colors"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-indigo-400">
+                    <Mail className="w-4 h-4" />
+                  </span>
+                  <span>{settings.contactEmail}</span>
+                </a>
+                <a
+                  href={`tel:${settings.contactPhone.replace(/\s+/g, '')}`}
+                  className="flex items-center gap-3 hover:text-white transition-colors"
+                >
+                  <span className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-indigo-400">
+                    <Phone className="w-4 h-4" />
+                  </span>
+                  <span>{settings.contactPhone}</span>
+                </a>
+              </div>
+
+              <div className="p-5 rounded-2xl surface-card space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Sparkles className="w-4 h-4 text-indigo-400" />
+                  <span>Vous souhaitez visualiser votre site dès maintenant ?</span>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                  Utilisez notre configurateur interactif en 7 étapes pour choisir votre design,
+                  vos couleurs et vos fonctionnalités avec calcul du tarif en temps réel.
+                </p>
+                <Link
+                  to="/configurateur"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-indigo-300 hover:text-white transition-colors"
+                >
+                  <span>Ouvrir le configurateur</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
             </div>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white max-w-2xl mx-auto leading-tight">
-              Créez votre site professionnel aujourd’hui, sans payer le prix fort.
-            </h2>
-            <p className="text-slate-300 max-w-xl mx-auto text-sm sm:text-base">
-              Testez gratuitement les styles, couleurs et fonctionnalités en direct sur notre
-              configurateur, puis recevez votre devis officiel immédiat — zéro engagement et zéro abonnement caché.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
-              <Link
-                to="/configurateur"
-                className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-semibold text-sm sm:text-base shadow-xl shadow-indigo-600/30 inline-flex items-center justify-center gap-2"
-              >
-                <Sparkles className="w-5 h-5" />
-                <span>Créer mon site dès {lowestTier.basePrice} {settings.currencySymbol}</span>
-              </Link>
-              <button
-                type="button"
-                onClick={() =>
-                  document.getElementById('tarifs')?.scrollIntoView({ behavior: 'smooth' })
-                }
-                className="w-full sm:w-auto px-6 py-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-100 font-medium text-sm sm:text-base inline-flex items-center justify-center cursor-pointer"
-              >
-                Revoir nos offres (-{maxDiscountPercent} %)
-              </button>
+
+            {/* Right Clean Professional Form */}
+            <div className="lg:col-span-7">
+              {contactConfirmed ? (
+                <div className="p-7 sm:p-9 rounded-3xl surface-elevated space-y-5 animate-fade-up">
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-emerald-400">
+                    <CheckCircle2 className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-2">
+                    <span className="text-xs font-mono-tech text-emerald-300">
+                      Référence enregistrée : {contactConfirmed.reference}
+                    </span>
+                    <h3 className="font-display text-2xl font-bold text-white">
+                      Merci, votre demande a bien été transmise.
+                    </h3>
+                    <p className="text-sm text-slate-300 leading-relaxed">
+                      Notre équipe a reçu vos informations pour{' '}
+                      <strong className="text-white">{contactConfirmed.projectName}</strong> et
+                      reviendra vers vous à l’adresse{' '}
+                      <strong className="text-white">{contactEmail}</strong> pour échanger sur votre
+                      projet.
+                    </p>
+                  </div>
+                  <div className="pt-2 flex flex-wrap gap-3">
+                    <Link
+                      to="/configurateur"
+                      className="px-5 py-3 rounded-xl bg-white text-slate-950 font-semibold text-sm inline-flex items-center gap-2"
+                    >
+                      <span>Tester aussi le configurateur</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setContactConfirmed(null);
+                        setContactNotes('');
+                      }}
+                      className="px-4 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-sm text-slate-300 cursor-pointer"
+                    >
+                      Envoyer un autre message
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleContactSubmit}
+                  className="p-6 sm:p-9 rounded-3xl surface-card space-y-5"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div>
+                      <label
+                        htmlFor="home-company"
+                        className="block text-sm font-medium text-white mb-1.5"
+                      >
+                        Nom de l’entreprise *
+                      </label>
+                      <input
+                        id="home-company"
+                        type="text"
+                        required
+                        value={contactCompany}
+                        onChange={(e) => setContactCompany(e.target.value)}
+                        placeholder="Ex. Menuiserie Laurent"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition-colors"
+                      />
+                      <p className="text-xs text-slate-500 mt-1">
+                        Le nom commercial ou celui de votre futur projet.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="home-person"
+                        className="block text-sm font-medium text-white mb-1.5"
+                      >
+                        Nom du responsable *
+                      </label>
+                      <input
+                        id="home-person"
+                        type="text"
+                        required
+                        value={contactPerson}
+                        onChange={(e) => setContactPerson(e.target.value)}
+                        placeholder="Ex. Marc Laurent"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition-colors"
+                      />
+                      <p className="text-xs text-slate-500 mt-1">
+                        L’interlocuteur avec qui nous échangerons.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div>
+                      <label
+                        htmlFor="home-email"
+                        className="block text-sm font-medium text-white mb-1.5"
+                      >
+                        Adresse e-mail *
+                      </label>
+                      <input
+                        id="home-email"
+                        type="email"
+                        required
+                        value={contactEmail}
+                        onChange={(e) => setContactEmail(e.target.value)}
+                        placeholder="contact@votre-entreprise.fr"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition-colors"
+                      />
+                      <p className="text-xs text-slate-500 mt-1">
+                        Utilisée uniquement pour vous répondre et transmettre votre proposition.
+                      </p>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="home-phone"
+                        className="block text-sm font-medium text-white mb-1.5"
+                      >
+                        Téléphone <span className="text-slate-400 font-normal">(optionnel)</span>
+                      </label>
+                      <input
+                        id="home-phone"
+                        type="tel"
+                        value={contactPhone}
+                        onChange={(e) => setContactPhone(e.target.value)}
+                        placeholder="06 00 00 00 00"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition-colors"
+                      />
+                      <p className="text-xs text-slate-500 mt-1">
+                        Pratique si vous souhaitez un court point téléphonique.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="home-sector"
+                      className="block text-sm font-medium text-white mb-1.5"
+                    >
+                      Secteur d’activité *
+                    </label>
+                    <input
+                      id="home-sector"
+                      type="text"
+                      required
+                      value={contactSector}
+                      onChange={(e) => setContactSector(e.target.value)}
+                      placeholder="Ex. Artisan BTP, Restaurant, Boutique, Cabinet de conseil…"
+                      className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition-colors"
+                    />
+                    <p className="text-xs text-slate-500 mt-1">
+                      Permet d’adapter nos recommandations fonctionnelles à votre métier.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="home-notes"
+                      className="block text-sm font-medium text-white mb-1.5"
+                    >
+                      Informations complémentaires
+                    </label>
+                    <textarea
+                      id="home-notes"
+                      rows={4}
+                      value={contactNotes}
+                      onChange={(e) => setContactNotes(e.target.value)}
+                      placeholder="Décrivez brièvement vos objectifs, le type de site souhaité ou vos questions…"
+                      className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400 transition-colors"
+                    />
+                  </div>
+
+                  <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <span className="text-xs text-slate-400">
+                      Réponse personnalisée • Sans engagement
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={contactBusy}
+                      className="px-6 py-3.5 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      {contactBusy ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                      <span>Envoyer ma demande</span>
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           </div>
         </div>
       </section>
+
+      {/* =====================================================================
+          MODAL D'EXPLORATION INTERACTIVE D'UNE DÉMONSTRATION DU PORTFOLIO
+      ===================================================================== */}
+      {inspectedDemo && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setInspectedDemo(null)}
+        >
+          <div
+            className="w-full max-w-6xl h-[90dvh] rounded-3xl bg-[#0A0D16] border border-white/15 flex flex-col overflow-hidden shadow-2xl animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 sm:px-6 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-3 bg-[#0D111D]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs text-indigo-300">
+                  <span>Démonstration interactive ATELIER VECTEUR</span>
+                  <span>•</span>
+                  <span>{inspectedDemo.clientSector}</span>
+                </div>
+                <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
+                  {inspectedDemo.title}
+                </h3>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="hidden sm:inline-flex rounded-xl bg-[#070910] p-1 border border-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setDemoViewport('desktop')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1.5 ${
+                      demoViewport === 'desktop'
+                        ? 'bg-white text-slate-950 font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Monitor className="w-3.5 h-3.5" />
+                    <span>Ordinateur</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDemoViewport('mobile')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer flex items-center gap-1.5 ${
+                      demoViewport === 'mobile'
+                        ? 'bg-white text-slate-950 font-semibold'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Mobile</span>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => launchShowcaseInConfigurator(inspectedDemo)}
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-950 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span>Personnaliser ce modèle</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInspectedDemo(null)}
+                  className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 cursor-pointer"
+                  aria-label="Fermer l’aperçu"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-hidden p-2 sm:p-4 bg-[#06070B]">
+              <LiveSitePreview
+                config={buildShowcaseConfig(inspectedDemo)}
+                designs={designs}
+                viewport={demoViewport}
+                onViewportChange={setDemoViewport}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
