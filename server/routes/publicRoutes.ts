@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import {
+  getDemoSiteBySlug,
   getDesignTemplates,
   getFaqItems,
   getFeaturesCatalog,
@@ -122,5 +123,49 @@ publicRouter.post('/uploads', (req, res) => {
     }));
 
     res.status(201).json({ files: uploaded });
+  });
+});
+
+publicRouter.get('/demo/:slug', (req, res) => {
+  const demo = getDemoSiteBySlug(req.params.slug || '');
+  if (!demo) {
+    res.status(404).json({ error: 'Lien de démonstration introuvable ou supprimé.' });
+    return;
+  }
+
+  const nowMs = Date.now();
+  const expiresMs = Date.parse(demo.expiresAt);
+  const isExpired =
+    demo.status === 'expired' ||
+    (demo.status === 'active' && Number.isFinite(expiresMs) && nowMs > expiresMs);
+
+  // If expired and unpaid, do NOT leak configSnapshot or externalTestUrl!
+  if (isExpired) {
+    res.json({
+      demo: {
+        id: demo.id,
+        slug: demo.slug,
+        projectName: demo.projectName,
+        domainRoot: demo.domainRoot,
+        domainExt: demo.domainExt,
+        finalDomainUrl: '',
+        externalTestUrl: '',
+        status: 'expired',
+        isExpired: true,
+        durationHours: demo.durationHours,
+        expiresAt: demo.expiresAt,
+        configSnapshot: null,
+      },
+      designs: [],
+    });
+    return;
+  }
+
+  res.json({
+    demo: {
+      ...demo,
+      isExpired: false,
+    },
+    designs: getDesignTemplates(),
   });
 });

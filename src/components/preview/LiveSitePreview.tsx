@@ -38,6 +38,7 @@ interface LiveSitePreviewProps {
   viewport?: PreviewViewport;
   onViewportChange?: (vp: PreviewViewport) => void;
   compactChrome?: boolean;
+  frameless?: boolean;
 }
 
 function isLightColor(hex: string): boolean {
@@ -76,6 +77,7 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
   viewport: controlledViewport,
   onViewportChange,
   compactChrome = false,
+  frameless = false,
 }) => {
   const [internalViewport, setInternalViewport] = useState<PreviewViewport>('desktop');
   const viewport = controlledViewport ?? internalViewport;
@@ -203,7 +205,7 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
   return (
     <div className="flex flex-col h-full w-full">
       {/* Top Studio Preview Toolbar */}
-      {!compactChrome && (
+      {!compactChrome && !frameless && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#0C0F1A] border border-white/10 rounded-t-2xl">
           <div className="flex items-center gap-2 min-w-0">
             <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -265,7 +267,7 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
       )}
 
       {/* Quick Interactive Page Bar */}
-      {!compactChrome && (
+      {!compactChrome && !frameless && (
         <div className="flex items-center gap-1.5 px-3 py-2 bg-[#090B14] border-x border-b border-white/10 overflow-x-auto">
           <span className="text-[11px] text-slate-500 shrink-0 mr-1">Pages du site :</span>
           {config.pages.map((page) => {
@@ -293,15 +295,19 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
 
       {/* Viewport Stage */}
       <div
-        className={`flex-1 bg-[#06070C] bg-architectural-grid flex justify-center items-start overflow-y-auto ${
-          compactChrome
-            ? 'rounded-2xl border border-white/10 p-0'
-            : 'border-x border-b border-white/10 rounded-b-2xl p-2 sm:p-4'
+        className={`flex-1 flex justify-center items-start ${
+          frameless
+            ? 'w-full'
+            : compactChrome
+            ? 'bg-[#06070C] bg-architectural-grid rounded-2xl border border-white/10 p-0 overflow-y-auto'
+            : 'bg-[#06070C] bg-architectural-grid border-x border-b border-white/10 rounded-b-2xl p-2 sm:p-4 overflow-y-auto'
         }`}
       >
         <div
           className={`transition-all duration-300 w-full ${
-            isMobileFrame
+            frameless
+              ? 'w-full'
+              : isMobileFrame
               ? 'max-w-[375px] rounded-[36px] border-[6px] border-[#1E2233] shadow-2xl overflow-hidden my-1'
               : isTabletFrame
               ? 'max-w-[740px] rounded-[24px] border-[5px] border-[#1E2233] shadow-2xl overflow-hidden my-1'
@@ -309,35 +315,40 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
           }`}
         >
           {/* Simulated Device Top Bar */}
-          {isMobileFrame ? (
-            <div className="bg-[#0B0D14] text-white px-5 pt-2 pb-1.5 flex items-center justify-between text-[10px] font-mono-tech border-b border-white/10">
-              <span>09:41</span>
-              <div className="w-20 h-4 rounded-full bg-black border border-white/10" />
-              <span>5G • 100%</span>
-            </div>
-          ) : (
-            <div className="bg-[#111420] px-3.5 py-2 flex items-center gap-3 border-b border-white/10">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500/75" />
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400/75" />
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/75" />
+          {!frameless &&
+            (isMobileFrame ? (
+              <div className="bg-[#0B0D14] text-white px-5 pt-2 pb-1.5 flex items-center justify-between text-[10px] font-mono-tech border-b border-white/10">
+                <span>09:41</span>
+                <div className="w-20 h-4 rounded-full bg-black border border-white/10" />
+                <span>5G • 100%</span>
               </div>
-              <div className="flex-1 max-w-md mx-auto bg-[#080A11] border border-white/10 rounded-md px-3 py-1 flex items-center justify-center gap-1.5 text-[11px] font-mono-tech text-slate-400 truncate">
-                <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span className="truncate">
-                  https://{company.domainName?.trim().replace(/^https?:\/\//, '') || `${domainSlug}.fr`}
-                  {activePage.slug === '/' ? '' : activePage.slug}
-                </span>
+            ) : (
+              <div className="bg-[#111420] px-3.5 py-2 flex items-center gap-3 border-b border-white/10">
+                <div className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500/75" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400/75" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/75" />
+                </div>
+                <div className="flex-1 max-w-md mx-auto bg-[#080A11] border border-white/10 rounded-md px-3 py-1 flex items-center justify-center gap-1.5 text-[11px] font-mono-tech text-slate-400 truncate">
+                  <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                  <span className="truncate">
+                    https://
+                    {company.domainName?.trim().replace(/^https?:\/\//, '') ||
+                      `${domainSlug}${company.domainExtension === '.com' ? '.com' : '.fr'}`}
+                    {activePage.slug === '/' ? '' : activePage.slug}
+                  </span>
+                </div>
+                <div className="w-10 text-right text-[10px] font-mono-tech text-slate-500">
+                  {isTabletFrame ? '768px' : '1440px'}
+                </div>
               </div>
-              <div className="w-10 text-right text-[10px] font-mono-tech text-slate-500">
-                {isTabletFrame ? '768px' : '1440px'}
-              </div>
-            </div>
-          )}
+            ))}
 
           {/* LIVE RENDERED CLIENT WEBSITE */}
           <div
-            className={`${getFontClass(graphics.fontFamily)} relative min-h-[520px] transition-colors duration-200`}
+            className={`${getFontClass(graphics.fontFamily)} relative ${
+              frameless ? 'min-h-dvh' : 'min-h-[520px]'
+            } transition-colors duration-200`}
             style={{
               backgroundColor: graphics.backgroundColor,
               color: graphics.textColor,

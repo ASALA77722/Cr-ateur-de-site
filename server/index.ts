@@ -56,6 +56,10 @@ async function bootstrap() {
                 `UPDATE orders SET payment_status = 'paid', order_status = CASE WHEN order_status = 'awaiting_kickoff' THEN 'discovery' ELSE order_status END, updated_at = ? WHERE id = ?`
               ).run(new Date().toISOString(), order.id);
 
+              db.prepare(
+                `UPDATE demo_sites SET status = 'permanent', updated_at = ? WHERE order_id = ?`
+              ).run(new Date().toISOString(), order.id);
+
               logUserActivity(
                 order.user_id,
                 'payment_confirmed',

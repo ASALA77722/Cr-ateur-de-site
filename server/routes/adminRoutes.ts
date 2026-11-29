@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAdmin } from '../auth';
 import {
   db,
+  getAllDemoSites,
   getDesignTemplates,
   getFaqItems,
   getFeaturesCatalog,
@@ -199,6 +200,7 @@ adminRouter.get('/overview', (_req, res) => {
     quotes,
     orders,
     notes,
+    demos: getAllDemoSites(),
     adminSettings: getSiteSettings(),
     resendConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
     stripeStatus: getStripeStatus(),
@@ -643,4 +645,386 @@ adminRouter.post('/showcase', (req, res) => {
 adminRouter.delete('/showcase/:id', (req, res) => {
   db.prepare(`DELETE FROM showcase_projects WHERE id = ?`).run(Number(req.params.id));
   res.json({ showcase: getShowcaseProjects() });
+});
+
+function sanitizeDomainRoot(input: string): string {
+  return (
+    input
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\.(fr|com|net|org|io|eu)$/i, '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/(^-|-$)/g, '') || 'site-client'
+  );
+}
+
+// Upsert or activate a temporary self-destructing demo site for a Quote or Order
+adminRouter.post('/demos', (req, res) => {
+  const quoteId = req.body?.quoteId ? Number(req.body.quoteId) : null;
+  const orderId = req.body?.orderId ? Number(req.body.orderId) : null;
+  const durationHours = Math.max(1, Number(req.body?.durationHours || 48));
+  const allowedExts = ['.fr', '.com', '.net', '.org'] as const;
+  const requestedExt = allowedExts.includes(req.body?.domainExt) ? req.body.domainExt : '.fr';
+  const externalTestUrl =
+    typeof req.body?.externalTestUrl === 'string' ? req.body.externalTestUrl.trim() : '';
+  const finalDomainUrl =
+    typeof req.body?.finalDomainUrl === 'string' ? req.body.finalDomainUrl.trim() : '';
+  const status: 'active' | 'expired' | 'permanent' =
+    req.body?.status === 'permanent' || req.body?.status === 'expired'
+      ? req.body.status
+      : 'active';
+
+  let projectName = 'Projet Client';
+  let configObj: SiteConfigurationData | null = null;
+  let userId: number | null = null;
+
+  if (orderId) {
+    const ord = db
+      .prepare(`SELECT id, user_id, quote_id, project_name, config_snapshot_json FROM orders WHERE id = ?`)
+      .get(orderId) as
+      | {
+          id: number;
+          user_id: number;
+          quote_id: number;
+          project_name: string;
+          config_snapshot_json: string;
+        }
+      | undefined;
+    if (!ord) {
+      res.status(404).json({ error: 'Commande introuvable.' });
+      return;
+    }
+    projectName = ord.project_name;
+    configObj = JSON.parse(ord.config_snapshot_json) as SiteConfigurationData;
+    userId = ord.user_id;
+  } else if (quoteId) {
+    const qt = db
+      .prepare(`SELECT id, user_id, project_name, config_snapshot_json FROM quotes WHERE id = ?`)
+      .get(quoteId) as
+      | {
+          id: number;
+          user_id: number;
+          project_name: string;
+          config_snapshot_json: string;
+        }
+      | undefined;
+    if (!qt) {
+      res.status(404).json({ error: 'Devis introuvable.' });
+      return;
+    }
+    projectName = qt.project_name;
+    configObj = JSON.parse(qt.config_snapshot_json) as SiteConfigurationData;
+    userId = qt.user_id;
+  } else {
+    res.status(400).json({ error: 'quoteId ou orderId requis.' });
+    return;
+  }
+
+  const rawRoot =
+    typeof req.body?.domainRoot === 'string' && req.body.domainRoot.trim()
+      ? req.body.domainRoot
+      : configObj.company.domainName || configObj.company.companyName || projectName;
+  const domainRoot = sanitizeDomainRoot(rawRoot);
+
+  // Sync chosen extension back into snapshot as well
+  if (requestedExt === '.fr' || requestedExt === '.com') {
+    configObj.company.domainExtension = requestedExt;
+    configObj.company.domainName = `${domainRoot}${requestedExt}`;
+  }
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + durationHours * 3600 * 1000).toISOString();
+
+  // Check if a demo already exists for this quoteId or orderId
+  const existing = db
+    .prepare(
+      `SELECT id, slug FROM demo_sites
+       WHERE (order_id IS NOT NULL AND order_id = ?) OR (quote_id IS NOT NULL AND quote_id = ?)
+       LIMIT 1`
+    )
+    .get(orderId ?? -1, quoteId ?? -1) as { id: number; slug: string } | undefined;
+
+  let slug = sanitizeDomainRoot(
+    typeof req.body?.slug === 'string' && req.body.slug.trim() ? req.body.slug : domainRoot
+  );
+
+  // Ensure slug uniqueness if another demo owns it
+  const slugConflict = db
+    .prepare(`SELECT id FROM demo_sites WHERE slug = ? AND id != ?`)
+    .get(slug, existing?.id ?? -1) as { id: number } | undefined;
+  if (slugConflict) {
+    slug = `${slug}-${orderId || quoteId || Math.floor(100 + Math.random() * 900)}`;
+  }
+
+  if (existing) {
+    db.prepare(
+      `UPDATE demo_sites
+       SET slug = ?, quote_id = COALESCE(?, quote_id), order_id = COALESCE(?, order_id),
+           project_name = ?, domain_root = ?, domain_ext = ?, final_domain_url = ?,
+           external_test_url = ?, status = ?, duration_hours = ?, expires_at = ?,
+           config_json = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(
+      slug,
+      quoteId,
+      orderId,
+      projectName,
+      domainRoot,
+      requestedExt,
+      finalDomainUrl,
+      externalTestUrl,
+      status,
+      durationHours,
+      expiresAt,
+      JSON.stringify(configObj),
+      now.toISOString(),
+      existing.id
+    );
+  } else {
+    db.prepare(
+      `INSERT INTO demo_sites
+       (slug, quote_id, order_id, project_name, domain_root, domain_ext, final_domain_url, external_test_url, status, duration_hours, expires_at, config_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      slug,
+      quoteId,
+      orderId,
+      projectName,
+      domainRoot,
+      requestedExt,
+      finalDomainUrl,
+      externalTestUrl,
+      status,
+      durationHours,
+      expiresAt,
+      JSON.stringify(configObj),
+      now.toISOString(),
+      now.toISOString()
+    );
+  }
+
+  // Also update order staging_url automatically so client sees it in /espace-client
+  const publicDemoPath = finalDomainUrl || `/demo/${slug}`;
+  if (orderId) {
+    db.prepare(`UPDATE orders SET staging_url = ?, updated_at = ? WHERE id = ?`).run(
+      publicDemoPath,
+      now.toISOString(),
+      orderId
+    );
+  }
+
+  if (userId) {
+    logUserActivity(
+      userId,
+      'demo_published',
+      `Aperçu temporaire du site mis à disposition (${domainRoot}${requestedExt})`,
+      status === 'permanent'
+        ? `Votre site est validé définitivement sur ${domainRoot}${requestedExt}.`
+        : `Lien d'essai actif pendant ${durationHours}h avant désactivation automatique.`,
+      slug
+    );
+  }
+
+  res.json({ demos: getAllDemoSites(), slug });
+});
+
+// Update domain ending (.fr / .com), countdown timer, lock/unlock status, or URLs at ANY time
+adminRouter.put('/demos/:id', (req, res) => {
+  const demoId = Number(req.params.id);
+  const existing = db.prepare(`SELECT * FROM demo_sites WHERE id = ?`).get(demoId) as
+    | {
+        id: number;
+        slug: string;
+        quote_id: number | null;
+        order_id: number | null;
+        domain_root: string;
+        domain_ext: '.fr' | '.com' | '.net' | '.org';
+        final_domain_url: string;
+        external_test_url: string;
+        status: 'active' | 'expired' | 'permanent';
+        duration_hours: number;
+        expires_at: string;
+        config_json: string;
+      }
+    | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Site de démonstration introuvable.' });
+    return;
+  }
+
+  const allowedExts = ['.fr', '.com', '.net', '.org'] as const;
+  const nextRoot =
+    typeof req.body?.domainRoot === 'string' && req.body.domainRoot.trim()
+      ? sanitizeDomainRoot(req.body.domainRoot)
+      : existing.domain_root;
+  const nextExt = allowedExts.includes(req.body?.domainExt)
+    ? req.body.domainExt
+    : existing.domain_ext;
+  const nextStatus: 'active' | 'expired' | 'permanent' =
+    req.body?.status === 'active' ||
+    req.body?.status === 'expired' ||
+    req.body?.status === 'permanent'
+      ? req.body.status
+      : existing.status;
+  const nextExternal =
+    typeof req.body?.externalTestUrl === 'string'
+      ? req.body.externalTestUrl.trim()
+      : existing.external_test_url;
+  const nextFinalUrl =
+    typeof req.body?.finalDomainUrl === 'string'
+      ? req.body.finalDomainUrl.trim()
+      : existing.final_domain_url;
+
+  let nextSlug =
+    typeof req.body?.slug === 'string' && req.body.slug.trim()
+      ? sanitizeDomainRoot(req.body.slug)
+      : existing.slug;
+  const conflict = db
+    .prepare(`SELECT id FROM demo_sites WHERE slug = ? AND id != ?`)
+    .get(nextSlug, demoId);
+  if (conflict) {
+    nextSlug = `${nextSlug}-${demoId}`;
+  }
+
+  let nextDuration = existing.duration_hours;
+  let nextExpiresAt = existing.expires_at;
+  if (req.body?.resetTimerHours !== undefined) {
+    nextDuration = Math.max(1, Number(req.body.resetTimerHours) || 48);
+    nextExpiresAt = new Date(Date.now() + nextDuration * 3600 * 1000).toISOString();
+  }
+
+  const configObj = JSON.parse(existing.config_json) as SiteConfigurationData;
+  if (nextExt === '.fr' || nextExt === '.com') {
+    configObj.company.domainExtension = nextExt;
+  }
+  configObj.company.domainName = `${nextRoot}${nextExt}`;
+
+  const nowIso = new Date().toISOString();
+  db.prepare(
+    `UPDATE demo_sites
+     SET slug = ?, domain_root = ?, domain_ext = ?, final_domain_url = ?, external_test_url = ?,
+         status = ?, duration_hours = ?, expires_at = ?, config_json = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(
+    nextSlug,
+    nextRoot,
+    nextExt,
+    nextFinalUrl,
+    nextExternal,
+    nextStatus,
+    nextDuration,
+    nextExpiresAt,
+    JSON.stringify(configObj),
+    nowIso,
+    demoId
+  );
+
+  // Sync snapshot domain & order staging_url if linked
+  if (existing.quote_id) {
+    db.prepare(`UPDATE quotes SET config_snapshot_json = ?, updated_at = ? WHERE id = ?`).run(
+      JSON.stringify(configObj),
+      nowIso,
+      existing.quote_id
+    );
+  }
+  if (existing.order_id) {
+    const nextStaging = nextFinalUrl || `/demo/${nextSlug}`;
+    db.prepare(
+      `UPDATE orders SET config_snapshot_json = ?, staging_url = ?, payment_status = CASE WHEN ? = 'permanent' THEN 'paid' ELSE payment_status END, updated_at = ? WHERE id = ?`
+    ).run(JSON.stringify(configObj), nextStaging, nextStatus, nowIso, existing.order_id);
+  }
+
+  res.json({ demos: getAllDemoSites() });
+});
+
+// Allow Admin to edit ANY already-created Quote/Order/Demo site configuration at ANY time
+adminRouter.put('/projects/config', (req, res) => {
+  const quoteId = req.body?.quoteId ? Number(req.body.quoteId) : null;
+  const orderId = req.body?.orderId ? Number(req.body.orderId) : null;
+  const data = req.body?.data as SiteConfigurationData | undefined;
+
+  if (!data || !data.siteType || !Array.isArray(data.pages)) {
+    res.status(400).json({ error: 'Configuration de site invalide.' });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const jsonStr = JSON.stringify(data);
+
+  if (quoteId) {
+    db.prepare(`UPDATE quotes SET config_snapshot_json = ?, updated_at = ? WHERE id = ?`).run(
+      jsonStr,
+      nowIso,
+      quoteId
+    );
+    db.prepare(`UPDATE demo_sites SET config_json = ?, updated_at = ? WHERE quote_id = ?`).run(
+      jsonStr,
+      nowIso,
+      quoteId
+    );
+  }
+
+  if (orderId) {
+    db.prepare(`UPDATE orders SET config_snapshot_json = ?, updated_at = ? WHERE id = ?`).run(
+      jsonStr,
+      nowIso,
+      orderId
+    );
+    db.prepare(`UPDATE demo_sites SET config_json = ?, updated_at = ? WHERE order_id = ?`).run(
+      jsonStr,
+      nowIso,
+      orderId
+    );
+  }
+
+  res.json({ ok: true });
+});
+
+adminRouter.get('/projects/config', (req, res) => {
+  const quoteId = req.query.quoteId ? Number(req.query.quoteId) : null;
+  const orderId = req.query.orderId ? Number(req.query.orderId) : null;
+
+  if (orderId) {
+    const row = db
+      .prepare(`SELECT id, reference, project_name, config_snapshot_json FROM orders WHERE id = ?`)
+      .get(orderId) as
+      | { id: number; reference: string; project_name: string; config_snapshot_json: string }
+      | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Commande introuvable.' });
+      return;
+    }
+    res.json({
+      reference: row.reference,
+      projectName: row.project_name,
+      data: JSON.parse(row.config_snapshot_json),
+    });
+    return;
+  }
+
+  if (quoteId) {
+    const row = db
+      .prepare(`SELECT id, reference, project_name, config_snapshot_json FROM quotes WHERE id = ?`)
+      .get(quoteId) as
+      | { id: number; reference: string; project_name: string; config_snapshot_json: string }
+      | undefined;
+    if (!row) {
+      res.status(404).json({ error: 'Devis introuvable.' });
+      return;
+    }
+    res.json({
+      reference: row.reference,
+      projectName: row.project_name,
+      data: JSON.parse(row.config_snapshot_json),
+    });
+    return;
+  }
+
+  res.status(400).json({ error: 'Paramètre quoteId ou orderId manquant.' });
 });
