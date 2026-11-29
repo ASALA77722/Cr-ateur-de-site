@@ -9,10 +9,10 @@ export interface StripeConfigurationStatus {
 }
 
 function resolveStripeSecretKey(): string {
-  const envKey = process.env.STRIPE_SECRET_KEY?.trim();
+  const envKey = process.env.STRIPE_SECRET_KEY?.replace(/\\/g, '').trim();
   if (envKey) return envKey;
   const settings = getSiteSettings();
-  return (settings.stripeSecretKey || '').trim();
+  return (settings.stripeSecretKey || '').replace(/\\/g, '').trim();
 }
 
 export function getStripeStatus(): StripeConfigurationStatus {
