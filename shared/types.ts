@@ -171,6 +171,7 @@ export interface PricingTier {
   tagline: string;
   description: string;
   basePrice: number;
+  marketReferencePrice?: number;
   isCustomQuote: boolean;
   includedPages: number;
   extraPagePrice: number;

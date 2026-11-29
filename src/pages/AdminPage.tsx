@@ -914,10 +914,10 @@ export const AdminPage: React.FC = () => {
                       <span className="font-mono-tech text-xs text-indigo-400">{tier.slug}</span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div>
                         <label className="block text-xs text-slate-400 mb-1">
-                          Tarif de base ({catalog.settings.currencySymbol})
+                          Notre tarif ({catalog.settings.currencySymbol})
                         </label>
                         <input
                           type="number"
@@ -927,6 +927,25 @@ export const AdminPage: React.FC = () => {
                             const val = Number(e.target.value);
                             setEditableTiers((prev) =>
                               prev.map((t, i) => (i === idx ? { ...t, basePrice: val } : t))
+                            );
+                          }}
+                          className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-sm text-white font-mono-tech"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">
+                          Prix marché barré
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={tier.marketReferencePrice ?? tier.basePrice * 4}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setEditableTiers((prev) =>
+                              prev.map((t, i) =>
+                                i === idx ? { ...t, marketReferencePrice: val } : t
+                              )
                             );
                           }}
                           className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-sm text-white font-mono-tech"

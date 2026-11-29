@@ -26,7 +26,7 @@ import type {
 } from '../../shared/types';
 import { ApiError } from './api';
 
-const STORAGE_KEY = 'av_static_platform_db_v1';
+const STORAGE_KEY = 'av_static_platform_db_v2';
 const SESSION_KEY = 'av_static_session_user_id';
 
 interface StoredUser extends UserProfile {

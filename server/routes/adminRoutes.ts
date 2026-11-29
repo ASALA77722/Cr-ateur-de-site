@@ -431,6 +431,10 @@ adminRouter.put('/pricing', (req, res) => {
     const cleanTier: PricingTier = {
       ...tier,
       basePrice: Math.max(0, Number(tier.basePrice || 0)),
+      marketReferencePrice:
+        tier.marketReferencePrice !== undefined
+          ? Math.max(0, Number(tier.marketReferencePrice || 0))
+          : undefined,
       includedPages: Math.max(1, Number(tier.includedPages || 1)),
       extraPagePrice: Math.max(0, Number(tier.extraPagePrice || 0)),
     };

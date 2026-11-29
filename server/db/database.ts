@@ -157,6 +157,11 @@ export function initDatabase(): void {
       entity_ref TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      key TEXT PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
   `);
 
   const now = new Date().toISOString();
@@ -233,6 +238,42 @@ export function initDatabase(): void {
     DEFAULT_SHOWCASE_PROJECTS.forEach((proj, idx) => {
       stmt.run(JSON.stringify(proj), idx + 1);
     });
+  }
+
+  // One-time migration to apply the -75% vs market pricing across existing databases
+  const migRow = db
+    .prepare(`SELECT key FROM app_migrations WHERE key = 'pricing_v2_75_percent_off'`)
+    .get();
+  if (!migRow) {
+    const tierStmt = db.prepare(
+      `INSERT OR REPLACE INTO pricing_tiers (slug, data_json, sort_order) VALUES (?, ?, ?)`
+    );
+    DEFAULT_PRICING_TIERS.forEach((tier, idx) => {
+      tierStmt.run(tier.slug, JSON.stringify(tier), idx + 1);
+    });
+
+    const featUpdate = db.prepare(`UPDATE features_catalog SET price = ? WHERE slug = ?`);
+    DEFAULT_FEATURES_CATALOG.forEach((f) => {
+      featUpdate.run(f.price, f.slug);
+    });
+
+    const designUpdate = db.prepare(`UPDATE design_templates SET data_json = ? WHERE id = ?`);
+    DEFAULT_DESIGN_TEMPLATES.forEach((d) => {
+      designUpdate.run(JSON.stringify(d), d.id);
+    });
+
+    const currentSettings = getSiteSettings();
+    db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
+      JSON.stringify({
+        ...currentSettings,
+        pricingDisclaimer: DEFAULT_SITE_SETTINGS.pricingDisclaimer,
+      }),
+      now
+    );
+
+    db.prepare(`INSERT INTO app_migrations (key, applied_at) VALUES ('pricing_v2_75_percent_off', ?)`).run(
+      now
+    );
   }
 }
 
