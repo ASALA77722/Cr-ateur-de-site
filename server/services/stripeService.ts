@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { getSiteSettings } from '../db/database';
 
 export interface StripeConfigurationStatus {
   configured: boolean;
@@ -7,8 +8,15 @@ export interface StripeConfigurationStatus {
   mode: 'live' | 'test' | 'unconfigured';
 }
 
+function resolveStripeSecretKey(): string {
+  const envKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (envKey) return envKey;
+  const settings = getSiteSettings();
+  return (settings.stripeSecretKey || '').trim();
+}
+
 export function getStripeStatus(): StripeConfigurationStatus {
-  const secretKey = process.env.STRIPE_SECRET_KEY?.trim() || '';
+  const secretKey = resolveStripeSecretKey();
   const publishableKey = process.env.STRIPE_PUBLISHABLE_KEY?.trim() || '';
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim() || '';
 
@@ -39,7 +47,7 @@ export async function createStripeCheckoutSession(params: {
   successUrl: string;
   cancelUrl: string;
 }): Promise<{ id: string; url: string }> {
-  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  const secretKey = resolveStripeSecretKey();
   if (!secretKey) {
     throw new Error(
       'STRIPE_SECRET_KEY non configurée sur le serveur. Activez vos clés API Stripe dans votre environnement avant d’encaisser des paiements.'

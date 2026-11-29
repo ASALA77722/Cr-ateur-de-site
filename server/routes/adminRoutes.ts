@@ -479,6 +479,10 @@ adminRouter.put('/settings', (req, res) => {
       typeof req.body?.paymentInstructionsNote === 'string'
         ? req.body.paymentInstructionsNote.trim()
         : current.paymentInstructionsNote || '',
+    stripeSecretKey:
+      typeof req.body?.stripeSecretKey === 'string'
+        ? req.body.stripeSecretKey.trim()
+        : current.stripeSecretKey || '',
     nowpaymentsApiKey:
       typeof req.body?.nowpaymentsApiKey === 'string'
         ? req.body.nowpaymentsApiKey.trim()
