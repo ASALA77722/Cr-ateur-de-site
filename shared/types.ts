@@ -279,6 +279,7 @@ export interface SiteSettings {
   paymentCryptoNetwork?: string;
   paymentCryptoAddress?: string;
   paymentInstructionsNote?: string;
+  nowpaymentsApiKey?: string;
 }
 
 export interface PublicCatalogPayload {
@@ -293,6 +294,7 @@ export interface PublicCatalogPayload {
     publishableKey: string | null;
     mode: 'live' | 'test' | 'unconfigured';
   };
+  cardGatewayReady?: boolean;
   adminInitialized: boolean;
 }
 

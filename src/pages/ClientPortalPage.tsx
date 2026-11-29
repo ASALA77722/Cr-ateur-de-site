@@ -1068,6 +1068,7 @@ export const ClientPortalPage: React.FC = () => {
 
               {Boolean(
                 paymentInfoModal.paymentLinkUrl?.trim() ||
+                  catalog.cardGatewayReady ||
                   catalog.stripeStatus.configured ||
                   catalog.settings.paymentCardCheckoutUrl?.trim()
               ) ? (

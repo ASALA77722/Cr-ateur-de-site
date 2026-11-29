@@ -479,6 +479,10 @@ adminRouter.put('/settings', (req, res) => {
       typeof req.body?.paymentInstructionsNote === 'string'
         ? req.body.paymentInstructionsNote.trim()
         : current.paymentInstructionsNote || '',
+    nowpaymentsApiKey:
+      typeof req.body?.nowpaymentsApiKey === 'string'
+        ? req.body.nowpaymentsApiKey.trim()
+        : current.nowpaymentsApiKey || '',
   };
 
   db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(

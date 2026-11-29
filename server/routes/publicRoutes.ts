@@ -17,6 +17,7 @@ import {
   logUserActivity,
 } from '../db/database';
 import { triggerQuoteNotification } from '../services/notificationService';
+import { isNowPaymentsConfigured } from '../services/nowpaymentsService';
 import { getStripeStatus } from '../services/stripeService';
 import { createDefaultConfiguration } from '../../shared/defaults';
 import { calculatePriceBreakdown } from '../../shared/pricing';
@@ -81,10 +82,16 @@ export const publicRouter = Router();
 publicRouter.get('/catalog', (_req, res) => {
   const stripe = getStripeStatus();
   const rawSettings = getSiteSettings();
+  const cardGatewayReady = Boolean(
+    stripe.configured ||
+      isNowPaymentsConfigured() ||
+      (rawSettings.paymentCardCheckoutUrl && rawSettings.paymentCardCheckoutUrl.trim())
+  );
   const publicSettings = {
     ...rawSettings,
     notificationWebhookUrl: undefined,
     notificationEmailTo: undefined,
+    nowpaymentsApiKey: undefined,
   };
   const payload: PublicCatalogPayload = {
     settings: publicSettings,
@@ -98,6 +105,7 @@ publicRouter.get('/catalog', (_req, res) => {
       publishableKey: stripe.publishableKey,
       mode: stripe.mode,
     },
+    cardGatewayReady,
     adminInitialized: isAdminInitialized(),
   };
   res.json(payload);
