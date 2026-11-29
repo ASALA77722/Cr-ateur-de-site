@@ -1,0 +1,607 @@
+import { Router } from 'express';
+import { requireAuth } from '../auth';
+import {
+  db,
+  getDesignTemplates,
+  getFeaturesCatalog,
+  getPricingTiers,
+  logUserActivity,
+} from '../db/database';
+import { createStripeCheckoutSession, getStripeStatus } from '../services/stripeService';
+import { calculatePriceBreakdown } from '../../shared/pricing';
+import type {
+  ActivityHistoryItem,
+  OrderRecord,
+  QuoteRecord,
+  SavedConfiguration,
+  SiteConfigurationData,
+  UploadedDocument,
+} from '../../shared/types';
+
+export const clientRouter = Router();
+
+function formatReference(prefix: 'DEV' | 'CMD', id: number): string {
+  const year = new Date().getUTCFullYear();
+  return `${prefix}-${year}-${String(id).padStart(4, '0')}`;
+}
+
+function mapConfigRow(row: {
+  id: number;
+  user_id: number;
+  name: string;
+  status: 'draft' | 'quoted' | 'ordered';
+  data_json: string;
+  estimated_total: number;
+  recommended_tier: string;
+  created_at: string;
+  updated_at: string;
+}): SavedConfiguration {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    status: row.status,
+    data: JSON.parse(row.data_json) as SiteConfigurationData,
+    estimatedTotal: row.estimated_total,
+    recommendedTier: row.recommended_tier,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapQuoteRow(row: {
+  id: number;
+  reference: string;
+  user_id: number;
+  configuration_id: number;
+  project_name: string;
+  config_snapshot_json: string;
+  estimated_total: number;
+  final_price: number | null;
+  client_message: string;
+  desired_deadline: string;
+  admin_proposal_note: string;
+  status: QuoteRecord['status'];
+  created_at: string;
+  updated_at: string;
+}): QuoteRecord {
+  return {
+    id: row.id,
+    reference: row.reference,
+    userId: row.user_id,
+    configurationId: row.configuration_id,
+    projectName: row.project_name,
+    configSnapshot: JSON.parse(row.config_snapshot_json) as SiteConfigurationData,
+    estimatedTotal: row.estimated_total,
+    finalPrice: row.final_price,
+    clientMessage: row.client_message,
+    desiredDeadline: row.desired_deadline,
+    adminProposalNote: row.admin_proposal_note,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapOrderRow(row: {
+  id: number;
+  reference: string;
+  user_id: number;
+  quote_id: number;
+  configuration_id: number;
+  project_name: string;
+  config_snapshot_json: string;
+  amount: number;
+  order_status: OrderRecord['orderStatus'];
+  payment_status: OrderRecord['paymentStatus'];
+  progress_percent: number;
+  staging_url: string;
+  delivery_notes: string;
+  stripe_session_id: string | null;
+  created_at: string;
+  updated_at: string;
+}): OrderRecord {
+  return {
+    id: row.id,
+    reference: row.reference,
+    userId: row.user_id,
+    quoteId: row.quote_id,
+    configurationId: row.configuration_id,
+    projectName: row.project_name,
+    configSnapshot: JSON.parse(row.config_snapshot_json) as SiteConfigurationData,
+    amount: row.amount,
+    orderStatus: row.order_status,
+    paymentStatus: row.payment_status,
+    progressPercent: row.progress_percent,
+    stagingUrl: row.staging_url,
+    deliveryNotes: row.delivery_notes,
+    stripeSessionId: row.stripe_session_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+clientRouter.get('/dashboard', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+
+  const configRows = db
+    .prepare(`SELECT * FROM configurations WHERE user_id = ? ORDER BY updated_at DESC`)
+    .all(userId) as Parameters<typeof mapConfigRow>[0][];
+
+  const quoteRows = db
+    .prepare(`SELECT * FROM quotes WHERE user_id = ? ORDER BY created_at DESC`)
+    .all(userId) as Parameters<typeof mapQuoteRow>[0][];
+
+  const orderRows = db
+    .prepare(`SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC`)
+    .all(userId) as Parameters<typeof mapOrderRow>[0][];
+
+  const history = db
+    .prepare(
+      `SELECT id, user_id as userId, action_type as actionType, title, details, entity_ref as entityRef, created_at as createdAt
+       FROM activity_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 60`
+    )
+    .all(userId) as unknown as ActivityHistoryItem[];
+
+  res.json({
+    configurations: configRows.map(mapConfigRow),
+    quotes: quoteRows.map(mapQuoteRow),
+    orders: orderRows.map(mapOrderRow),
+    history,
+  });
+});
+
+clientRouter.get('/configurations/:id', requireAuth, (req, res) => {
+  const configId = Number(req.params.id);
+  const row = db
+    .prepare(`SELECT * FROM configurations WHERE id = ? AND user_id = ?`)
+    .get(configId, req.user!.id) as Parameters<typeof mapConfigRow>[0] | undefined;
+
+  if (!row) {
+    res.status(404).json({ error: 'Configuration introuvable.' });
+    return;
+  }
+
+  res.json({ configuration: mapConfigRow(row) });
+});
+
+clientRouter.post('/configurations', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+  const data = req.body?.data as SiteConfigurationData | undefined;
+  if (!data || !data.siteType || !data.designStyle || !Array.isArray(data.pages)) {
+    res.status(400).json({ error: 'Données de configuration incomplètes.' });
+    return;
+  }
+
+  const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const projectName =
+    rawName ||
+    data.company?.companyName?.trim() ||
+    `Projet ${data.siteType} — ${new Date().toLocaleDateString('fr-FR')}`;
+
+  const breakdown = calculatePriceBreakdown(
+    data,
+    getPricingTiers(),
+    getDesignTemplates(),
+    getFeaturesCatalog()
+  );
+
+  const now = new Date().toISOString();
+  const result = db
+    .prepare(
+      `INSERT INTO configurations (user_id, name, status, data_json, estimated_total, recommended_tier, created_at, updated_at)
+       VALUES (?, ?, 'draft', ?, ?, ?, ?, ?)`
+    )
+    .run(
+      userId,
+      projectName,
+      JSON.stringify(data),
+      breakdown.estimatedTotal,
+      breakdown.recommendedTier.slug,
+      now,
+      now
+    );
+
+  const configId = Number(result.lastInsertRowid);
+  logUserActivity(
+    userId,
+    'config_saved',
+    `Configuration sauvegardée : ${projectName}`,
+    `Estimation : ${breakdown.estimatedTotal} € (${breakdown.recommendedTier.name})`,
+    `CFG-${configId}`
+  );
+
+  const saved = db.prepare(`SELECT * FROM configurations WHERE id = ?`).get(configId) as Parameters<
+    typeof mapConfigRow
+  >[0];
+  res.status(201).json({ configuration: mapConfigRow(saved) });
+});
+
+clientRouter.put('/configurations/:id', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+  const configId = Number(req.params.id);
+
+  const existing = db
+    .prepare(`SELECT * FROM configurations WHERE id = ? AND user_id = ?`)
+    .get(configId, userId) as Parameters<typeof mapConfigRow>[0] | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Configuration introuvable.' });
+    return;
+  }
+
+  if (existing.status === 'ordered') {
+    res.status(409).json({
+      error:
+        'Cette configuration a déjà fait l’objet d’une commande validée. Dupliquez-la pour créer une variante.',
+    });
+    return;
+  }
+
+  const data = req.body?.data as SiteConfigurationData | undefined;
+  if (!data || !data.siteType || !data.designStyle || !Array.isArray(data.pages)) {
+    res.status(400).json({ error: 'Données de configuration invalides.' });
+    return;
+  }
+
+  const rawName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const projectName = rawName || data.company?.companyName?.trim() || existing.name;
+
+  const breakdown = calculatePriceBreakdown(
+    data,
+    getPricingTiers(),
+    getDesignTemplates(),
+    getFeaturesCatalog()
+  );
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE configurations
+     SET name = ?, data_json = ?, estimated_total = ?, recommended_tier = ?, updated_at = ?
+     WHERE id = ? AND user_id = ?`
+  ).run(
+    projectName,
+    JSON.stringify(data),
+    breakdown.estimatedTotal,
+    breakdown.recommendedTier.slug,
+    now,
+    configId,
+    userId
+  );
+
+  // Also synchronize any non-accepted quote tied to this configuration so the agency sees the latest adjustments
+  db.prepare(
+    `UPDATE quotes
+     SET project_name = ?, config_snapshot_json = ?, estimated_total = ?, updated_at = ?
+     WHERE configuration_id = ? AND user_id = ? AND status IN ('pending', 'reviewing', 'sent')`
+  ).run(projectName, JSON.stringify(data), breakdown.estimatedTotal, now, configId, userId);
+
+  logUserActivity(
+    userId,
+    'config_updated',
+    `Configuration modifiée : ${projectName}`,
+    `Nouvelle estimation : ${breakdown.estimatedTotal} €`,
+    `CFG-${configId}`
+  );
+
+  const updated = db.prepare(`SELECT * FROM configurations WHERE id = ?`).get(configId) as Parameters<
+    typeof mapConfigRow
+  >[0];
+  res.json({ configuration: mapConfigRow(updated) });
+});
+
+clientRouter.delete('/configurations/:id', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+  const configId = Number(req.params.id);
+
+  const existing = db
+    .prepare(`SELECT * FROM configurations WHERE id = ? AND user_id = ?`)
+    .get(configId, userId) as Parameters<typeof mapConfigRow>[0] | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Configuration introuvable.' });
+    return;
+  }
+  if (existing.status === 'ordered') {
+    res.status(409).json({ error: 'Impossible de supprimer une configuration liée à une commande en cours.' });
+    return;
+  }
+
+  db.prepare(`DELETE FROM configurations WHERE id = ? AND user_id = ?`).run(configId, userId);
+  logUserActivity(userId, 'config_deleted', `Configuration supprimée : ${existing.name}`);
+  res.json({ ok: true });
+});
+
+clientRouter.post('/quotes', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+  const data = req.body?.data as SiteConfigurationData | undefined;
+  const configurationIdInput = req.body?.configurationId ? Number(req.body.configurationId) : null;
+  const clientMessage = typeof req.body?.clientMessage === 'string' ? req.body.clientMessage.trim() : '';
+  const desiredDeadline = typeof req.body?.desiredDeadline === 'string' ? req.body.desiredDeadline.trim() : '';
+
+  if (!data || !data.siteType || !data.designStyle || !Array.isArray(data.pages)) {
+    res.status(400).json({ error: 'Configuration invalide pour la demande de devis.' });
+    return;
+  }
+
+  const projectName =
+    (typeof req.body?.projectName === 'string' ? req.body.projectName.trim() : '') ||
+    data.company?.companyName?.trim() ||
+    `Site ${data.siteType}`;
+
+  const breakdown = calculatePriceBreakdown(
+    data,
+    getPricingTiers(),
+    getDesignTemplates(),
+    getFeaturesCatalog()
+  );
+
+  const now = new Date().toISOString();
+  let configId = configurationIdInput;
+
+  if (configId) {
+    const owned = db
+      .prepare(`SELECT id, status FROM configurations WHERE id = ? AND user_id = ?`)
+      .get(configId, userId) as { id: number; status: string } | undefined;
+    if (owned && owned.status !== 'ordered') {
+      db.prepare(
+        `UPDATE configurations
+         SET name = ?, status = 'quoted', data_json = ?, estimated_total = ?, recommended_tier = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(
+        projectName,
+        JSON.stringify(data),
+        breakdown.estimatedTotal,
+        breakdown.recommendedTier.slug,
+        now,
+        configId
+      );
+    } else {
+      configId = null;
+    }
+  }
+
+  if (!configId) {
+    const cfgRes = db
+      .prepare(
+        `INSERT INTO configurations (user_id, name, status, data_json, estimated_total, recommended_tier, created_at, updated_at)
+         VALUES (?, ?, 'quoted', ?, ?, ?, ?, ?)`
+      )
+      .run(
+        userId,
+        projectName,
+        JSON.stringify(data),
+        breakdown.estimatedTotal,
+        breakdown.recommendedTier.slug,
+        now,
+        now
+      );
+    configId = Number(cfgRes.lastInsertRowid);
+  }
+
+  const tempRef = `TMP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const quoteInsert = db
+    .prepare(
+      `INSERT INTO quotes (
+         reference, user_id, configuration_id, project_name, config_snapshot_json,
+         estimated_total, final_price, client_message, desired_deadline, admin_proposal_note, status, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, '', 'pending', ?, ?)`
+    )
+    .run(
+      tempRef,
+      userId,
+      configId,
+      projectName,
+      JSON.stringify(data),
+      breakdown.estimatedTotal,
+      clientMessage,
+      desiredDeadline,
+      now,
+      now
+    );
+
+  const quoteId = Number(quoteInsert.lastInsertRowid);
+  const reference = formatReference('DEV', quoteId);
+  db.prepare(`UPDATE quotes SET reference = ? WHERE id = ?`).run(reference, quoteId);
+
+  logUserActivity(
+    userId,
+    'quote_requested',
+    `Demande de devis envoyée (${reference})`,
+    `Projet "${projectName}" — Estimation : ${breakdown.estimatedTotal} €`,
+    reference
+  );
+
+  const createdQuote = db.prepare(`SELECT * FROM quotes WHERE id = ?`).get(quoteId) as Parameters<
+    typeof mapQuoteRow
+  >[0];
+
+  res.status(201).json({
+    quote: mapQuoteRow(createdQuote),
+    configurationId: configId,
+  });
+});
+
+clientRouter.post('/quotes/:id/accept', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+  const quoteId = Number(req.params.id);
+
+  const quoteRow = db
+    .prepare(`SELECT * FROM quotes WHERE id = ? AND user_id = ?`)
+    .get(quoteId, userId) as Parameters<typeof mapQuoteRow>[0] | undefined;
+
+  if (!quoteRow) {
+    res.status(404).json({ error: 'Devis introuvable.' });
+    return;
+  }
+
+  if (quoteRow.status === 'declined') {
+    res.status(400).json({ error: 'Ce devis a été refusé et ne peut pas être validé.' });
+    return;
+  }
+
+  // Check if order already exists for this quote
+  const existingOrder = db
+    .prepare(`SELECT * FROM orders WHERE quote_id = ? AND user_id = ?`)
+    .get(quoteId, userId) as Parameters<typeof mapOrderRow>[0] | undefined;
+
+  if (existingOrder) {
+    res.json({ order: mapOrderRow(existingOrder) });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const amount =
+    quoteRow.final_price !== null && quoteRow.final_price !== undefined
+      ? Number(quoteRow.final_price)
+      : Number(quoteRow.estimated_total);
+
+  const stripe = getStripeStatus();
+  const initialPaymentStatus: OrderRecord['paymentStatus'] = stripe.configured
+    ? 'awaiting_payment'
+    : 'unconfigured_pending';
+
+  db.prepare(`UPDATE quotes SET status = 'accepted', updated_at = ? WHERE id = ?`).run(now, quoteId);
+  db.prepare(`UPDATE configurations SET status = 'ordered', updated_at = ? WHERE id = ?`).run(
+    now,
+    quoteRow.configuration_id
+  );
+
+  const tempOrderRef = `ORDTMP-${Date.now()}`;
+  const orderInsert = db
+    .prepare(
+      `INSERT INTO orders (
+         reference, user_id, quote_id, configuration_id, project_name, config_snapshot_json,
+         amount, order_status, payment_status, progress_percent, staging_url, delivery_notes, stripe_session_id, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_kickoff', ?, 15, '', '', NULL, ?, ?)`
+    )
+    .run(
+      tempOrderRef,
+      userId,
+      quoteId,
+      quoteRow.configuration_id,
+      quoteRow.project_name,
+      quoteRow.config_snapshot_json,
+      amount,
+      initialPaymentStatus,
+      now,
+      now
+    );
+
+  const orderId = Number(orderInsert.lastInsertRowid);
+  const orderReference = formatReference('CMD', orderId);
+  db.prepare(`UPDATE orders SET reference = ? WHERE id = ?`).run(orderReference, orderId);
+
+  logUserActivity(
+    userId,
+    'quote_accepted',
+    `Devis ${quoteRow.reference} validé — Commande ${orderReference} créée`,
+    `Montant retenu : ${amount} €`,
+    orderReference
+  );
+
+  const createdOrder = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId) as Parameters<
+    typeof mapOrderRow
+  >[0];
+
+  res.status(201).json({ order: mapOrderRow(createdOrder) });
+});
+
+clientRouter.post('/orders/:id/documents', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+  const orderId = Number(req.params.id);
+  const newDocs = req.body?.documents as UploadedDocument[] | undefined;
+
+  if (!Array.isArray(newDocs) || newDocs.length === 0) {
+    res.status(400).json({ error: 'Aucun document fourni.' });
+    return;
+  }
+
+  const orderRow = db
+    .prepare(`SELECT * FROM orders WHERE id = ? AND user_id = ?`)
+    .get(orderId, userId) as Parameters<typeof mapOrderRow>[0] | undefined;
+
+  if (!orderRow) {
+    res.status(404).json({ error: 'Commande introuvable.' });
+    return;
+  }
+
+  const snapshot = JSON.parse(orderRow.config_snapshot_json) as SiteConfigurationData;
+  snapshot.company.documents = [...(snapshot.company.documents || []), ...newDocs];
+
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE orders SET config_snapshot_json = ?, updated_at = ? WHERE id = ?`).run(
+    JSON.stringify(snapshot),
+    now,
+    orderId
+  );
+
+  logUserActivity(
+    userId,
+    'document_added',
+    `${newDocs.length} document(s) ajouté(s) au projet ${orderRow.reference}`,
+    newDocs.map((d) => d.originalName).join(', '),
+    orderRow.reference
+  );
+
+  const updated = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId) as Parameters<
+    typeof mapOrderRow
+  >[0];
+  res.json({ order: mapOrderRow(updated) });
+});
+
+clientRouter.post('/orders/:id/checkout', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user!.id;
+    const orderId = Number(req.params.id);
+
+    const orderRow = db
+      .prepare(`SELECT * FROM orders WHERE id = ? AND user_id = ?`)
+      .get(orderId, userId) as Parameters<typeof mapOrderRow>[0] | undefined;
+
+    if (!orderRow) {
+      res.status(404).json({ error: 'Commande introuvable.' });
+      return;
+    }
+
+    if (orderRow.payment_status === 'paid') {
+      res.status(400).json({ error: 'Cette commande a déjà été réglée.' });
+      return;
+    }
+
+    const stripe = getStripeStatus();
+    if (!stripe.configured) {
+      res.status(409).json({
+        code: 'STRIPE_NOT_CONFIGURED',
+        error:
+          'Le module de paiement Stripe est prêt dans l’architecture mais les clés API Stripe ne sont pas encore activées par l’administrateur. Votre commande est bien enregistrée et aucun paiement fictif n’est simulé.',
+      });
+      return;
+    }
+
+    const originHeader = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+    const baseUrl = process.env.PUBLIC_BASE_URL?.trim() || originHeader;
+
+    const session = await createStripeCheckoutSession({
+      orderId: orderRow.id,
+      orderReference: orderRow.reference,
+      projectName: orderRow.project_name,
+      amountEuros: orderRow.amount,
+      customerEmail: req.user!.email,
+      successUrl: `${baseUrl}/espace-client?tab=orders&payment=success&order=${orderRow.reference}`,
+      cancelUrl: `${baseUrl}/espace-client?tab=orders&payment=cancelled&order=${orderRow.reference}`,
+    });
+
+    db.prepare(`UPDATE orders SET stripe_session_id = ?, payment_status = 'awaiting_payment', updated_at = ? WHERE id = ?`).run(
+      session.id,
+      new Date().toISOString(),
+      orderRow.id
+    );
+
+    res.json({ checkoutUrl: session.url, sessionId: session.id });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Impossible d’initialiser la session Stripe.',
+    });
+  }
+});

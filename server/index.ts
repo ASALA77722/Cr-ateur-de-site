@@ -1,0 +1,134 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import cookieParser from 'cookie-parser';
+import express from 'express';
+import { attachUser, hashPassword } from './auth';
+import { db, initDatabase, isAdminInitialized, logUserActivity } from './db/database';
+import { adminRouter } from './routes/adminRoutes';
+import { authRouter } from './routes/authRoutes';
+import { clientRouter } from './routes/clientRoutes';
+import { publicRouter, UPLOADS_DIR } from './routes/publicRoutes';
+import { verifyStripeWebhookSignature } from './services/stripeService';
+
+async function bootstrap() {
+  initDatabase();
+
+  // Optional environment-driven initial admin setup
+  if (!isAdminInitialized() && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
+    const email = process.env.ADMIN_EMAIL.trim().toLowerCase();
+    const pass = process.env.ADMIN_PASSWORD;
+    if (email && pass.length >= 8) {
+      db.prepare(
+        `INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
+         VALUES (?, ?, 'Administrateur Principal', 'Direction Plateforme', '', 'admin', ?)`
+      ).run(email, hashPassword(pass), new Date().toISOString());
+    }
+  }
+
+  const app = express();
+  app.set('trust proxy', 1);
+
+  // Stripe Webhook endpoint (requires raw body before express.json)
+  app.post(
+    '/api/payments/webhook',
+    express.raw({ type: 'application/json' }),
+    (req, res) => {
+      try {
+        const sig = req.headers['stripe-signature'];
+        const event = verifyStripeWebhookSignature(
+          req.body as Buffer,
+          Array.isArray(sig) ? sig[0] : sig
+        );
+
+        if (event.type === 'checkout.session.completed') {
+          const dataObj = (event.data as { object?: Record<string, unknown> })?.object;
+          const metadata = (dataObj?.metadata as Record<string, string> | undefined) || {};
+          const orderId = Number(metadata.order_id || dataObj?.client_reference_id || 0);
+
+          if (orderId > 0) {
+            const order = db
+              .prepare(`SELECT id, reference, user_id FROM orders WHERE id = ?`)
+              .get(orderId) as { id: number; reference: string; user_id: number } | undefined;
+
+            if (order) {
+              db.prepare(
+                `UPDATE orders SET payment_status = 'paid', order_status = CASE WHEN order_status = 'awaiting_kickoff' THEN 'discovery' ELSE order_status END, updated_at = ? WHERE id = ?`
+              ).run(new Date().toISOString(), order.id);
+
+              logUserActivity(
+                order.user_id,
+                'payment_confirmed',
+                `Paiement Stripe confirmé pour la commande ${order.reference}`,
+                'Votre projet entre officiellement en phase de cadrage.',
+                order.reference
+              );
+            }
+          }
+        }
+
+        res.json({ received: true });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Erreur webhook Stripe.',
+        });
+      }
+    }
+  );
+
+  app.use(express.json({ limit: '5mb' }));
+  app.use(cookieParser());
+  app.use(attachUser);
+
+  // Uploaded files
+  app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));
+
+  // API routes
+  app.use('/api', publicRouter);
+  app.use('/api/auth', authRouter);
+  app.use('/api/client', clientRouter);
+  app.use('/api/admin', adminRouter);
+
+  app.use('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'Point d’accès API introuvable.' });
+  });
+
+  const httpServer = http.createServer(app);
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: {
+          server: httpServer,
+        },
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      const indexHtml = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.sendFile(indexHtml);
+      } else {
+        res.status(500).send('Build de production introuvable. Exécutez npm run build.');
+      }
+    });
+  }
+
+  const port = Number(process.env.PORT || 3000);
+  httpServer.listen(port, '0.0.0.0', () => {
+    console.log(`[Atelier Vecteur] Plateforme démarrée sur http://0.0.0.0:${port} (${isProd ? 'production' : 'development'})`);
+  });
+}
+
+bootstrap().catch((err) => {
+  console.error('Erreur critique au démarrage du serveur:', err);
+  process.exit(1);
+});

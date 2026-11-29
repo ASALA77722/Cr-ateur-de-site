@@ -1,0 +1,1834 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  CheckCircle2,
+  CreditCard,
+  Eye,
+  FileText,
+  FolderKanban,
+  LayoutDashboard,
+  LayoutTemplate,
+  Loader2,
+  Lock,
+  MessageSquarePlus,
+  Palette,
+  Plus,
+  Save,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Sliders,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import type {
+  DesignTemplate,
+  FeatureCatalogItem,
+  InternalNote,
+  OrderRecord,
+  PricingTier,
+  QuoteRecord,
+  SavedConfiguration,
+  SiteConfigurationData,
+  SiteSettings,
+  SiteTypeId,
+  DesignStyleId,
+  UserProfile,
+} from '../../shared/types';
+import { LiveSitePreview } from '../components/preview/LiveSitePreview';
+import { usePlatform } from '../context/PlatformContext';
+import { apiRequest } from '../lib/api';
+
+type AdminTab =
+  | 'dashboard'
+  | 'quotes'
+  | 'orders'
+  | 'clients'
+  | 'pricing'
+  | 'features'
+  | 'designs'
+  | 'cms';
+
+interface AdminOverviewResponse {
+  clients: UserProfile[];
+  configurations: (SavedConfiguration & { userEmail: string; userName: string })[];
+  quotes: QuoteRecord[];
+  orders: OrderRecord[];
+  notes: InternalNote[];
+  stripeStatus: {
+    configured: boolean;
+    publishableKey: string | null;
+    webhookConfigured: boolean;
+    mode: 'live' | 'test' | 'unconfigured';
+  };
+}
+
+export const AdminPage: React.FC = () => {
+  const { catalog, user, loading: authLoading, setUser, refreshCatalog, showToast } = usePlatform();
+
+  // Setup / Login form state when not authenticated as admin
+  const [setupName, setSetupName] = useState('Direction Plateforme');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  // Admin workspace state
+  const [tab, setTab] = useState<AdminTab>('dashboard');
+  const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
+  const [loadingData, setLoadingData] = useState(false);
+
+  // Editable Pricing & CMS copies
+  const [editableTiers, setEditableTiers] = useState<PricingTier[]>(catalog.pricingTiers);
+  const [editableSettings, setEditableSettings] = useState<SiteSettings>(catalog.settings);
+  const [savingPricing, setSavingPricing] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  // New Feature form
+  const [newFeatName, setNewFeatName] = useState('');
+  const [newFeatCategory, setNewFeatCategory] =
+    useState<FeatureCatalogItem['category']>('interaction');
+  const [newFeatPrice, setNewFeatPrice] = useState('180');
+  const [newFeatDesc, setNewFeatDesc] = useState('');
+
+  // New FAQ form
+  const [newFaqQ, setNewFaqQ] = useState('');
+  const [newFaqA, setNewFaqA] = useState('');
+
+  // New Showcase form
+  const [newShowTitle, setNewShowTitle] = useState('');
+  const [newShowSector, setNewShowSector] = useState('');
+  const [newShowSummary, setNewShowSummary] = useState('');
+  const [newShowType, setNewShowType] = useState<SiteTypeId>('vitrine');
+  const [newShowStyle, setNewShowStyle] = useState<DesignStyleId>('moderne');
+
+  // Internal Note input per entity key (`quote-1`, `order-2`, `client-3`)
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+
+  // Live Preview Inspection Modal
+  const [inspectedConfig, setInspectedConfig] = useState<{
+    title: string;
+    data: SiteConfigurationData;
+  } | null>(null);
+
+  useEffect(() => {
+    setEditableTiers(catalog.pricingTiers);
+    setEditableSettings(catalog.settings);
+  }, [catalog.pricingTiers, catalog.settings]);
+
+  const loadAdminOverview = useCallback(async () => {
+    setLoadingData(true);
+    try {
+      const res = await apiRequest<AdminOverviewResponse>('/api/admin/overview');
+      setOverview(res);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur chargement administration.', 'error');
+    } finally {
+      setLoadingData(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      loadAdminOverview();
+    }
+  }, [user, loadAdminOverview]);
+
+  const handleFirstRunSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthSubmitting(true);
+    try {
+      const res = await apiRequest<{ user: UserProfile }>('/api/auth/setup-admin', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: setupName,
+          email: authEmail,
+          password: authPassword,
+        }),
+      });
+      setUser(res.user);
+      await refreshCatalog();
+      showToast('Compte administrateur initialisé avec succès !', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur initialisation.', 'error');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthSubmitting(true);
+    try {
+      const res = await apiRequest<{ user: UserProfile }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: authEmail, password: authPassword }),
+      });
+      setUser(res.user);
+      if (res.user.role !== 'admin') {
+        showToast('Ce compte ne dispose pas des droits administrateur.', 'error');
+      } else {
+        showToast('Connecté à l’administration.', 'success');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Identifiants invalides.', 'error');
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleUpdateQuote = async (
+    quoteId: number,
+    payload: {
+      status: QuoteRecord['status'];
+      finalPrice: number | null;
+      adminProposalNote: string;
+    }
+  ) => {
+    try {
+      await apiRequest(`/api/admin/quotes/${quoteId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      showToast('Devis mis à jour et notifié dans l’espace client.', 'success');
+      await loadAdminOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur mise à jour devis.', 'error');
+    }
+  };
+
+  const handleUpdateOrder = async (
+    orderId: number,
+    payload: {
+      orderStatus: OrderRecord['orderStatus'];
+      paymentStatus: OrderRecord['paymentStatus'];
+      progressPercent: number;
+      stagingUrl: string;
+      deliveryNotes: string;
+    }
+  ) => {
+    try {
+      await apiRequest(`/api/admin/orders/${orderId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      showToast('Statut de la commande et suivi projet enregistrés.', 'success');
+      await loadAdminOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur mise à jour commande.', 'error');
+    }
+  };
+
+  const handleAddInternalNote = async (
+    entityType: 'quote' | 'order' | 'client',
+    entityId: number
+  ) => {
+    const draftKey = `${entityType}-${entityId}`;
+    const content = (noteDrafts[draftKey] || '').trim();
+    if (!content) return;
+    try {
+      await apiRequest('/api/admin/notes', {
+        method: 'POST',
+        body: JSON.stringify({ entityType, entityId, content }),
+      });
+      setNoteDrafts((prev) => ({ ...prev, [draftKey]: '' }));
+      showToast('Note interne ajoutée.', 'success');
+      await loadAdminOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur ajout note.', 'error');
+    }
+  };
+
+  const handleDeleteNote = async (noteId: number) => {
+    try {
+      await apiRequest(`/api/admin/notes/${noteId}`, { method: 'DELETE' });
+      await loadAdminOverview();
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSavePricing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPricing(true);
+    try {
+      await apiRequest('/api/admin/pricing', {
+        method: 'PUT',
+        body: JSON.stringify({ tiers: editableTiers }),
+      });
+      await refreshCatalog();
+      showToast('Grille tarifaire mise à jour sur toute la plateforme.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur sauvegarde tarifs.', 'error');
+    } finally {
+      setSavingPricing(false);
+    }
+  };
+
+  const handleToggleOrUpdateFeature = async (
+    slug: string,
+    patch: Partial<FeatureCatalogItem>
+  ) => {
+    try {
+      await apiRequest(`/api/admin/features/${slug}`, {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      await refreshCatalog();
+      showToast('Catalogue des fonctionnalités mis à jour.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur modification module.', 'error');
+    }
+  };
+
+  const handleCreateFeature = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFeatName.trim()) return;
+    try {
+      await apiRequest('/api/admin/features', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newFeatName,
+          category: newFeatCategory,
+          price: Number(newFeatPrice || 0),
+          description: newFeatDesc,
+          includedInBase: Number(newFeatPrice || 0) === 0,
+        }),
+      });
+      setNewFeatName('');
+      setNewFeatDesc('');
+      await refreshCatalog();
+      showToast('Nouvelle fonctionnalité ajoutée au configurateur.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur création module.', 'error');
+    }
+  };
+
+  const handleUpdateDesign = async (id: string, patch: Partial<DesignTemplate>) => {
+    try {
+      await apiRequest(`/api/admin/designs/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      await refreshCatalog();
+      showToast('Modèle de design enregistré.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur modification design.', 'error');
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      await apiRequest('/api/admin/settings', {
+        method: 'PUT',
+        body: JSON.stringify(editableSettings),
+      });
+      await refreshCatalog();
+      showToast('Contenus de la plateforme mis à jour.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur sauvegarde contenus.', 'error');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleAddFaq = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFaqQ.trim() || !newFaqA.trim()) return;
+    try {
+      await apiRequest('/api/admin/faqs', {
+        method: 'POST',
+        body: JSON.stringify({ question: newFaqQ, answer: newFaqA }),
+      });
+      setNewFaqQ('');
+      setNewFaqA('');
+      await refreshCatalog();
+      showToast('Question ajoutée à la FAQ.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur ajout FAQ.', 'error');
+    }
+  };
+
+  const handleAddShowcase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newShowTitle.trim()) return;
+    try {
+      await apiRequest('/api/admin/showcase', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: newShowTitle,
+          clientSector: newShowSector,
+          summary: newShowSummary,
+          siteType: newShowType,
+          designStyle: newShowStyle,
+        }),
+      });
+      setNewShowTitle('');
+      setNewShowSector('');
+      setNewShowSummary('');
+      await refreshCatalog();
+      showToast('Exemple de réalisation publié.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur publication réalisation.', 'error');
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
+      </div>
+    );
+  }
+
+  // 1. FIRST-RUN SECURE ADMIN INITIALIZATION SCREEN
+  if (!catalog.adminInitialized) {
+    return (
+      <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-14 bg-architectural-grid">
+        <div className="max-w-lg w-full rounded-3xl bg-[#0C0F1A] border border-amber-400/30 p-7 sm:p-9 shadow-2xl space-y-6">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono-tech uppercase text-amber-300 bg-amber-500/10 border border-amber-400/25 px-3 py-1 rounded-full">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Première initialisation sécurisée
+            </span>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white pt-1">
+              Configurer le compte Administrateur
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+              Aucun administrateur n’est encore enregistré sur cette instance. Créez vos propres
+              identifiants sécurisés pour prendre le contrôle du tableau de bord (tarifs, devis,
+              commandes et contenus). Cet écran se verrouille définitivement dès la création.
+            </p>
+          </div>
+
+          <form onSubmit={handleFirstRunSetup} className="space-y-4">
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Nom de l’administrateur *</label>
+              <input
+                type="text"
+                required
+                value={setupName}
+                onChange={(e) => setSetupName(e.target.value)}
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Adresse e-mail administrateur *
+              </label>
+              <input
+                type="email"
+                required
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="direction@votre-agence.fr"
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">
+                Mot de passe sécurisé (8 caractères minimum) *
+              </label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="Choisissez un mot de passe robuste"
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Activer et verrouiller l’accès Administrateur</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // 2. ACCESS GUARD WHEN NOT LOGGED IN AS ADMIN
+  if (!user || user.role !== 'admin') {
+    return (
+      <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-14 bg-architectural-grid">
+        <div className="max-w-md w-full rounded-3xl bg-[#0C0F1A] border border-white/12 p-7 sm:p-9 shadow-2xl space-y-6">
+          <div className="space-y-2 text-center">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center mx-auto text-amber-300">
+              {user ? <ShieldAlert className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+            </div>
+            <h1 className="font-display text-2xl font-bold text-white">
+              Administration privée
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-400">
+              {user
+                ? `Vous êtes connecté avec le compte client ${user.email}. Connectez-vous avec votre compte administrateur.`
+                : 'Authentifiez-vous avec vos identifiants administrateur.'}
+            </p>
+          </div>
+
+          <form onSubmit={handleAdminLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">E-mail administrateur</label>
+              <input
+                type="email"
+                required
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Mot de passe</label>
+              <input
+                type="password"
+                required
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>Accéder au tableau de bord</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const totalOrderedRevenue = (overview?.orders || [])
+    .filter((o) => o.orderStatus !== 'cancelled')
+    .reduce((sum, o) => sum + Number(o.amount || 0), 0);
+
+  return (
+    <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-mono-tech uppercase tracking-wider text-amber-300">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Back-office Administrateur
+          </span>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
+            Pilotage commercial & Paramétrage de la plateforme
+          </h1>
+        </div>
+
+        <button
+          type="button"
+          onClick={loadAdminOverview}
+          className="px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-medium text-slate-200 self-start sm:self-auto cursor-pointer"
+        >
+          Actualiser les données
+        </button>
+      </div>
+
+      {/* Admin Navigation Tabs */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {(
+          [
+            { id: 'dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
+            {
+              id: 'quotes',
+              label: `Devis (${overview?.quotes.length ?? 0})`,
+              icon: FileText,
+            },
+            {
+              id: 'orders',
+              label: `Commandes & Projets (${overview?.orders.length ?? 0})`,
+              icon: FolderKanban,
+            },
+            {
+              id: 'clients',
+              label: `Clients & Configs (${overview?.clients.length ?? 0})`,
+              icon: Users,
+            },
+            { id: 'pricing', label: 'Tarification', icon: CreditCard },
+            { id: 'features', label: 'Fonctionnalités', icon: Sliders },
+            { id: 'designs', label: 'Modèles design', icon: LayoutTemplate },
+            { id: 'cms', label: 'Contenus & Stripe', icon: Settings },
+          ] as { id: AdminTab; label: string; icon: React.ElementType }[]
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap flex items-center gap-2 transition-all cursor-pointer ${
+                active
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+                  : 'bg-[#0C0F1A] text-slate-400 border border-white/10 hover:text-white'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {loadingData && !overview ? (
+        <div className="py-16 flex justify-center">
+          <Loader2 className="w-7 h-7 text-indigo-400 animate-spin" />
+        </div>
+      ) : (
+        <>
+          {/* 1. VUE D'ENSEMBLE */}
+          {tab === 'dashboard' && overview && (
+            <div className="space-y-8">
+              <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                {[
+                  { label: 'Comptes enregistrés', val: overview.clients.length },
+                  { label: 'Configurations créées', val: overview.configurations.length },
+                  { label: 'Demandes de devis', val: overview.quotes.length },
+                  { label: 'Commandes validées', val: overview.orders.length },
+                  {
+                    label: 'Volume commandé HT',
+                    val: `${totalOrderedRevenue.toLocaleString('fr-FR')} ${
+                      catalog.settings.currencySymbol
+                    }`,
+                  },
+                ].map((kpi) => (
+                  <div
+                    key={kpi.label}
+                    className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-1"
+                  >
+                    <div className="font-mono-tech text-2xl font-bold text-white">{kpi.val}</div>
+                    <div className="text-xs text-slate-400">{kpi.label}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h2 className="font-display font-bold text-lg text-white">
+                    Dernières demandes de devis
+                  </h2>
+                  {overview.quotes.length === 0 ? (
+                    <p className="text-sm text-slate-400">
+                      Aucune demande de devis soumise pour le moment.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {overview.quotes.slice(0, 5).map((q) => (
+                        <div
+                          key={q.id}
+                          className="p-3.5 rounded-xl bg-[#080A12] border border-white/10 flex items-center justify-between gap-3"
+                        >
+                          <div>
+                            <div className="text-sm font-semibold text-white">
+                              {q.reference} — {q.projectName}
+                            </div>
+                            <div className="text-xs text-slate-400">
+                              {q.userName} ({q.userEmail})
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setTab('quotes')}
+                            className="px-3 py-1.5 rounded-lg bg-indigo-500/20 text-xs text-indigo-200 cursor-pointer"
+                          >
+                            Traiter
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h2 className="font-display font-bold text-lg text-white">
+                    État de la passerelle de paiement Stripe
+                  </h2>
+                  <div className="p-4 rounded-xl bg-[#080A12] border border-white/10 space-y-2 text-xs text-slate-300">
+                    <div className="flex items-center justify-between">
+                      <span>Statut API Stripe :</span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full font-semibold ${
+                          overview.stripeStatus.configured
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-amber-500/20 text-amber-300'
+                        }`}
+                      >
+                        {overview.stripeStatus.configured
+                          ? `Connecté (${overview.stripeStatus.mode})`
+                          : 'Prêt — Clés API à renseigner'}
+                      </span>
+                    </div>
+                    <p className="text-slate-400 leading-relaxed pt-1">
+                      Renseignez <code>STRIPE_SECRET_KEY</code>, <code>STRIPE_PUBLISHABLE_KEY</code>{' '}
+                      et <code>STRIPE_WEBHOOK_SECRET</code> dans vos variables d’environnement pour
+                      activer l’encaissement direct des commandes validées.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. DEMANDES DE DEVIS */}
+          {tab === 'quotes' && overview && (
+            <div className="space-y-5">
+              {overview.quotes.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-[#0C0F1A] border border-white/10 text-center text-sm text-slate-400">
+                  Aucune demande de devis reçue pour le moment.
+                </div>
+              ) : (
+                overview.quotes.map((q) => (
+                  <QuoteAdminCard
+                    key={q.id}
+                    quote={q}
+                    currencySymbol={catalog.settings.currencySymbol}
+                    notes={overview.notes.filter(
+                      (n) => n.entityType === 'quote' && n.entityId === q.id
+                    )}
+                    noteDraft={noteDrafts[`quote-${q.id}`] || ''}
+                    onNoteDraftChange={(val) =>
+                      setNoteDrafts((prev) => ({ ...prev, [`quote-${q.id}`]: val }))
+                    }
+                    onAddNote={() => handleAddInternalNote('quote', q.id)}
+                    onDeleteNote={handleDeleteNote}
+                    onSave={(payload) => handleUpdateQuote(q.id, payload)}
+                    onInspect={() =>
+                      setInspectedConfig({
+                        title: `${q.reference} — ${q.projectName}`,
+                        data: q.configSnapshot,
+                      })
+                    }
+                  />
+                ))
+              )}
+            </div>
+          )}
+
+          {/* 3. COMMANDES & PROJETS EN COURS / TERMINÉS */}
+          {tab === 'orders' && overview && (
+            <div className="space-y-5">
+              {overview.orders.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-[#0C0F1A] border border-white/10 text-center text-sm text-slate-400">
+                  Aucune commande enregistrée pour l’instant.
+                </div>
+              ) : (
+                overview.orders.map((ord) => (
+                  <OrderAdminCard
+                    key={ord.id}
+                    order={ord}
+                    currencySymbol={catalog.settings.currencySymbol}
+                    notes={overview.notes.filter(
+                      (n) => n.entityType === 'order' && n.entityId === ord.id
+                    )}
+                    noteDraft={noteDrafts[`order-${ord.id}`] || ''}
+                    onNoteDraftChange={(val) =>
+                      setNoteDrafts((prev) => ({ ...prev, [`order-${ord.id}`]: val }))
+                    }
+                    onAddNote={() => handleAddInternalNote('order', ord.id)}
+                    onDeleteNote={handleDeleteNote}
+                    onSave={(payload) => handleUpdateOrder(ord.id, payload)}
+                    onInspect={() =>
+                      setInspectedConfig({
+                        title: `${ord.reference} — ${ord.projectName}`,
+                        data: ord.configSnapshot,
+                      })
+                    }
+                  />
+                ))
+              )}
+            </div>
+          )}
+
+          {/* 4. CLIENTS & CONFIGURATIONS */}
+          {tab === 'clients' && overview && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                <h2 className="font-display font-bold text-lg text-white">
+                  Répertoire des clients ({overview.clients.length})
+                </h2>
+                <div className="space-y-3">
+                  {overview.clients.map((cl) => {
+                    const clNotes = overview.notes.filter(
+                      (n) => n.entityType === 'client' && n.entityId === cl.id
+                    );
+                    return (
+                      <div
+                        key={cl.id}
+                        className="p-4 rounded-xl bg-[#080A12] border border-white/10 space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-sm text-white">
+                              {cl.fullName}{' '}
+                              {cl.role === 'admin' && (
+                                <span className="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 ml-1">
+                                  Admin
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-slate-400">
+                              {cl.email} {cl.phone ? `• ${cl.phone}` : ''}{' '}
+                              {cl.companyName ? `• ${cl.companyName}` : ''}
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-mono-tech text-slate-500">
+                            {new Date(cl.createdAt).toLocaleDateString('fr-FR')}
+                          </span>
+                        </div>
+
+                        {clNotes.length > 0 && (
+                          <div className="space-y-1">
+                            {clNotes.map((n) => (
+                              <div
+                                key={n.id}
+                                className="px-2.5 py-1.5 rounded bg-amber-500/10 border border-amber-400/20 text-xs text-amber-100 flex items-center justify-between"
+                              >
+                                <span>Note : {n.content}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteNote(n.id)}
+                                  className="text-amber-300/70 hover:text-white cursor-pointer"
+                                >
+                                  ×
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={noteDrafts[`client-${cl.id}`] || ''}
+                            onChange={(e) =>
+                              setNoteDrafts((prev) => ({
+                                ...prev,
+                                [`client-${cl.id}`]: e.target.value,
+                              }))
+                            }
+                            placeholder="Ajouter une note interne sur ce client..."
+                            className="flex-1 rounded-lg bg-[#0C0F1A] border border-white/10 px-3 py-1.5 text-xs text-white"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleAddInternalNote('client', cl.id)}
+                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer"
+                          >
+                            Ajouter
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                <h2 className="font-display font-bold text-lg text-white">
+                  Toutes les configurations ({overview.configurations.length})
+                </h2>
+                {overview.configurations.length === 0 ? (
+                  <p className="text-sm text-slate-400">Aucune configuration sauvegardée.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {overview.configurations.map((cfg) => (
+                      <div
+                        key={cfg.id}
+                        className="p-4 rounded-xl bg-[#080A12] border border-white/10 space-y-2"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-sm text-white">{cfg.name}</div>
+                            <div className="text-xs text-slate-400">
+                              Par {cfg.userName} ({cfg.userEmail}) • {cfg.data.pages.length} pages •{' '}
+                              {cfg.data.features.length} modules
+                            </div>
+                          </div>
+                          <span className="font-mono-tech text-xs text-indigo-300">
+                            {cfg.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                            {catalog.settings.currencySymbol}
+                          </span>
+                        </div>
+
+                        {cfg.data.company.documents.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-1">
+                            {cfg.data.company.documents.map((d) => (
+                              <a
+                                key={d.id}
+                                href={d.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[11px] px-2 py-0.5 rounded bg-white/10 text-indigo-300 hover:underline"
+                              >
+                                📎 {d.originalName}
+                              </a>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInspectedConfig({ title: cfg.name, data: cfg.data })
+                            }
+                            className="px-3 py-1.5 rounded-lg bg-indigo-500/20 text-xs text-indigo-200 inline-flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Ouvrir l’aperçu interactif</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 5. MODIFIER LES TARIFS */}
+          {tab === 'pricing' && (
+            <form onSubmit={handleSavePricing} className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {editableTiers.map((tier, idx) => (
+                  <div
+                    key={tier.slug}
+                    className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-display font-bold text-lg text-white">
+                        Niveau {tier.name}
+                      </h3>
+                      <span className="font-mono-tech text-xs text-indigo-400">{tier.slug}</span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">
+                          Tarif de base ({catalog.settings.currencySymbol})
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={tier.basePrice}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setEditableTiers((prev) =>
+                              prev.map((t, i) => (i === idx ? { ...t, basePrice: val } : t))
+                            );
+                          }}
+                          className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-sm text-white font-mono-tech"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">Pages incluses</label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={tier.includedPages}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setEditableTiers((prev) =>
+                              prev.map((t, i) => (i === idx ? { ...t, includedPages: val } : t))
+                            );
+                          }}
+                          className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-sm text-white font-mono-tech"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs text-slate-400 mb-1">
+                          Prix / page supp.
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={tier.extraPagePrice}
+                          onChange={(e) => {
+                            const val = Number(e.target.value);
+                            setEditableTiers((prev) =>
+                              prev.map((t, i) => (i === idx ? { ...t, extraPagePrice: val } : t))
+                            );
+                          }}
+                          className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-sm text-white font-mono-tech"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Délai annoncé</label>
+                      <input
+                        type="text"
+                        value={tier.deliveryWeeks}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditableTiers((prev) =>
+                            prev.map((t, i) => (i === idx ? { ...t, deliveryWeeks: val } : t))
+                          );
+                        }}
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-sm text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-slate-400 mb-1">Description</label>
+                      <textarea
+                        rows={2}
+                        value={tier.description}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditableTiers((prev) =>
+                            prev.map((t, i) => (i === idx ? { ...t, description: val } : t))
+                          );
+                        }}
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingPricing}
+                className="px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
+              >
+                {savingPricing ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>Enregistrer et publier les nouveaux paramètres tarifaires</span>
+              </button>
+            </form>
+          )}
+
+          {/* 6. GÉRER LES FONCTIONNALITÉS PROPOSÉES */}
+          {tab === 'features' && (
+            <div className="space-y-6">
+              <form
+                onSubmit={handleCreateFeature}
+                className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4"
+              >
+                <h2 className="font-display font-bold text-base text-white">
+                  Ajouter une nouvelle fonctionnalité au configurateur
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={newFeatName}
+                    onChange={(e) => setNewFeatName(e.target.value)}
+                    placeholder="Nom (ex : Chat IA, Fidélité...)"
+                    className="rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                  />
+                  <select
+                    value={newFeatCategory}
+                    onChange={(e) =>
+                      setNewFeatCategory(e.target.value as FeatureCatalogItem['category'])
+                    }
+                    className="rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                  >
+                    <option value="essentiel">Essentiel</option>
+                    <option value="contenu">Contenu</option>
+                    <option value="interaction">Interaction</option>
+                    <option value="commerce">Commerce</option>
+                    <option value="espace-membre">Espace membre</option>
+                    <option value="croissance">Croissance</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newFeatPrice}
+                    onChange={(e) => setNewFeatPrice(e.target.value)}
+                    placeholder="Tarif unitaire €"
+                    className="rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white font-mono-tech"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Ajouter</span>
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={newFeatDesc}
+                  onChange={(e) => setNewFeatDesc(e.target.value)}
+                  placeholder="Description affichée au client dans l’Étape 5..."
+                  className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs text-white"
+                />
+              </form>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {catalog.features.map((feat) => (
+                  <div
+                    key={feat.slug}
+                    className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${
+                      feat.enabled
+                        ? 'bg-[#0C0F1A] border-white/10'
+                        : 'bg-[#080A10] border-white/5 opacity-60'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="font-semibold text-sm text-white">{feat.name}</div>
+                      <div className="text-xs text-slate-400 truncate">{feat.description}</div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <input
+                        type="number"
+                        min={0}
+                        defaultValue={feat.price}
+                        onBlur={(e) => {
+                          const nextVal = Number(e.target.value || 0);
+                          if (nextVal !== feat.price) {
+                            handleToggleOrUpdateFeature(feat.slug, {
+                              price: nextVal,
+                              includedInBase: nextVal === 0,
+                            });
+                          }
+                        }}
+                        className="w-20 rounded-lg bg-[#080A12] border border-white/15 px-2.5 py-1.5 text-xs text-white font-mono-tech text-right"
+                        aria-label={`Prix ${feat.name}`}
+                      />
+                      <span className="text-xs text-slate-400">
+                        {catalog.settings.currencySymbol}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleToggleOrUpdateFeature(feat.slug, { enabled: !feat.enabled })
+                        }
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                          feat.enabled
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-white/10 text-slate-400'
+                        }`}
+                      >
+                        {feat.enabled ? 'Actif' : 'Masqué'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 7. GÉRER LES MODÈLES DE DESIGN */}
+          {tab === 'designs' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {catalog.designs.map((d) => (
+                <div
+                  key={d.id}
+                  className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <Palette className="w-4 h-4 text-indigo-400" />
+                      <h3 className="font-display font-bold text-base text-white">{d.name}</h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleUpdateDesign(d.id, { enabled: !d.enabled })}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                        d.enabled
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : 'bg-white/10 text-slate-400'
+                      }`}
+                    >
+                      {d.enabled ? 'Activé' : 'Désactivé'}
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-slate-400">{d.tagline}</p>
+
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+                    <div className="flex items-center gap-2 text-xs text-slate-300">
+                      <span>Supplément tarifaire :</span>
+                      <input
+                        type="number"
+                        min={0}
+                        defaultValue={d.priceModifier}
+                        onBlur={(e) => {
+                          const v = Number(e.target.value || 0);
+                          if (v !== d.priceModifier) {
+                            handleUpdateDesign(d.id, { priceModifier: v });
+                          }
+                        }}
+                        className="w-20 rounded-lg bg-[#080A12] border border-white/15 px-2.5 py-1 text-xs text-white font-mono-tech"
+                      />
+                      <span>{catalog.settings.currencySymbol}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs text-slate-400">Couleur clé :</span>
+                      <input
+                        type="color"
+                        defaultValue={d.previewColors.primary}
+                        onBlur={(e) =>
+                          handleUpdateDesign(d.id, {
+                            previewColors: {
+                              ...d.previewColors,
+                              primary: e.target.value,
+                              button: e.target.value,
+                            },
+                          })
+                        }
+                        className="w-7 h-7 rounded cursor-pointer bg-transparent border-0"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* 8. CONTENUS DU SITE, FAQ, RÉALISATIONS & STRIPE */}
+          {tab === 'cms' && (
+            <div className="space-y-8">
+              <form
+                onSubmit={handleSaveSettings}
+                className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4"
+              >
+                <h2 className="font-display font-bold text-lg text-white">
+                  Identité de marque & Contenus de la page d’accueil
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">Nom de la marque</label>
+                    <input
+                      type="text"
+                      value={editableSettings.brandName}
+                      onChange={(e) =>
+                        setEditableSettings((s) => ({ ...s, brandName: e.target.value }))
+                      }
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">Sous-titre de marque</label>
+                    <input
+                      type="text"
+                      value={editableSettings.brandTagline}
+                      onChange={(e) =>
+                        setEditableSettings((s) => ({ ...s, brandTagline: e.target.value }))
+                      }
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Grand titre commercial d’accueil
+                  </label>
+                  <input
+                    type="text"
+                    value={editableSettings.heroMainTitle}
+                    onChange={(e) =>
+                      setEditableSettings((s) => ({ ...s, heroMainTitle: e.target.value }))
+                    }
+                    className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs text-slate-300 mb-1">
+                    Texte d’introduction d’accueil
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={editableSettings.heroSubtitle}
+                    onChange={(e) =>
+                      setEditableSettings((s) => ({ ...s, heroSubtitle: e.target.value }))
+                    }
+                    className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">E-mail de contact</label>
+                    <input
+                      type="email"
+                      value={editableSettings.contactEmail}
+                      onChange={(e) =>
+                        setEditableSettings((s) => ({ ...s, contactEmail: e.target.value }))
+                      }
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">Téléphone</label>
+                    <input
+                      type="text"
+                      value={editableSettings.contactPhone}
+                      onChange={(e) =>
+                        setEditableSettings((s) => ({ ...s, contactPhone: e.target.value }))
+                      }
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">Adresse</label>
+                    <input
+                      type="text"
+                      value={editableSettings.contactAddress}
+                      onChange={(e) =>
+                        setEditableSettings((s) => ({ ...s, contactAddress: e.target.value }))
+                      }
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
+                >
+                  {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Publier les modifications de contenus</span>
+                </button>
+              </form>
+
+              {/* Gestion FAQ & Réalisations */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h3 className="font-display font-bold text-base text-white">
+                    Gérer la FAQ ({catalog.faqs.length})
+                  </h3>
+                  <form onSubmit={handleAddFaq} className="space-y-2.5">
+                    <input
+                      type="text"
+                      value={newFaqQ}
+                      onChange={(e) => setNewFaqQ(e.target.value)}
+                      placeholder="Nouvelle question..."
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs text-white"
+                    />
+                    <textarea
+                      rows={2}
+                      value={newFaqA}
+                      onChange={(e) => setNewFaqA(e.target.value)}
+                      placeholder="Réponse..."
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs text-white"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      + Ajouter à la FAQ
+                    </button>
+                  </form>
+
+                  <ul className="space-y-2 pt-2">
+                    {catalog.faqs.map((f) => (
+                      <li
+                        key={f.id}
+                        className="p-3 rounded-xl bg-[#080A12] border border-white/10 flex items-start justify-between gap-2 text-xs"
+                      >
+                        <span className="font-medium text-slate-200">{f.question}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiRequest(`/api/admin/faqs/${f.id}`, { method: 'DELETE' });
+                            await refreshCatalog();
+                          }}
+                          className="text-rose-400 hover:text-rose-300 shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
+                  <h3 className="font-display font-bold text-base text-white">
+                    Exemples de réalisations ({catalog.showcase.length})
+                  </h3>
+                  <form onSubmit={handleAddShowcase} className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={newShowTitle}
+                        onChange={(e) => setNewShowTitle(e.target.value)}
+                        placeholder="Titre du projet"
+                        className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        value={newShowSector}
+                        onChange={(e) => setNewShowSector(e.target.value)}
+                        placeholder="Secteur"
+                        className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={newShowType}
+                        onChange={(e) => setNewShowType(e.target.value as SiteTypeId)}
+                        className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                      >
+                        <option value="vitrine">Site vitrine</option>
+                        <option value="boutique">Boutique en ligne</option>
+                        <option value="restaurant">Restaurant</option>
+                        <option value="entreprise">Entreprise</option>
+                        <option value="immobilier">Immobilier</option>
+                      </select>
+                      <select
+                        value={newShowStyle}
+                        onChange={(e) => setNewShowStyle(e.target.value as DesignStyleId)}
+                        className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                      >
+                        <option value="moderne">Moderne</option>
+                        <option value="luxe">Luxe</option>
+                        <option value="futuriste">Futuriste</option>
+                        <option value="elegant">Élégant</option>
+                        <option value="ecommerce">E-commerce</option>
+                      </select>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={newShowSummary}
+                      onChange={(e) => setNewShowSummary(e.target.value)}
+                      placeholder="Présentation de la réalisation..."
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      + Publier la réalisation
+                    </button>
+                  </form>
+
+                  <ul className="space-y-2 pt-2">
+                    {catalog.showcase.map((s) => (
+                      <li
+                        key={s.id}
+                        className="p-3 rounded-xl bg-[#080A12] border border-white/10 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <span className="font-medium text-slate-200">
+                          {s.title} ({s.clientSector})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiRequest(`/api/admin/showcase/${s.id}`, { method: 'DELETE' });
+                            await refreshCatalog();
+                          }}
+                          className="text-rose-400 hover:text-rose-300 shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* LIVE PREVIEW MODAL FOR ADMIN */}
+      {inspectedConfig && (
+        <div
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex flex-col p-3 sm:p-6"
+          onClick={() => setInspectedConfig(null)}
+        >
+          <div
+            className="max-w-6xl w-full mx-auto flex-1 flex flex-col bg-[#0A0D16] border border-white/15 rounded-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+              <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
+                Inspection Admin : {inspectedConfig.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInspectedConfig(null)}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                Fermer
+              </button>
+            </div>
+            <div className="flex-1 overflow-hidden p-2 sm:p-4">
+              <LiveSitePreview config={inspectedConfig.data} designs={catalog.designs} />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const QuoteAdminCard: React.FC<{
+  quote: QuoteRecord;
+  currencySymbol: string;
+  notes: InternalNote[];
+  noteDraft: string;
+  onNoteDraftChange: (v: string) => void;
+  onAddNote: () => void;
+  onDeleteNote: (id: number) => void;
+  onSave: (payload: {
+    status: QuoteRecord['status'];
+    finalPrice: number | null;
+    adminProposalNote: string;
+  }) => void;
+  onInspect: () => void;
+}> = ({
+  quote,
+  currencySymbol,
+  notes,
+  noteDraft,
+  onNoteDraftChange,
+  onAddNote,
+  onDeleteNote,
+  onSave,
+  onInspect,
+}) => {
+  const [status, setStatus] = useState<QuoteRecord['status']>(quote.status);
+  const [finalPrice, setFinalPrice] = useState<string>(
+    quote.finalPrice !== null && quote.finalPrice !== undefined
+      ? String(quote.finalPrice)
+      : String(quote.estimatedTotal)
+  );
+  const [proposalNote, setProposalNote] = useState<string>(quote.adminProposalNote || '');
+
+  return (
+    <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <span className="font-mono-tech text-xs text-indigo-400">
+            {quote.reference} • Client : {quote.userName} ({quote.userEmail})
+          </span>
+          <h3 className="font-display text-xl font-bold text-white mt-0.5">{quote.projectName}</h3>
+          <div className="text-xs text-slate-400 mt-1">
+            Type : {quote.configSnapshot.siteType} • Style : {quote.configSnapshot.designStyle} •{' '}
+            {quote.configSnapshot.pages.length} pages • {quote.configSnapshot.features.length}{' '}
+            modules • Délai souhaité : {quote.desiredDeadline || 'Non précisé'}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onInspect}
+          className="px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-xs font-semibold text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Eye className="w-4 h-4" />
+          <span>Voir l’aperçu configuré par le client</span>
+        </button>
+      </div>
+
+      {quote.clientMessage && (
+        <div className="p-3.5 rounded-xl bg-[#080A12] border border-white/10 text-xs text-slate-300">
+          <strong className="text-white">Brief client :</strong> {quote.clientMessage}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">Statut du devis</label>
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as QuoteRecord['status'])}
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+          >
+            <option value="pending">En attente d’étude</option>
+            <option value="reviewing">En cours de chiffrage</option>
+            <option value="sent">Devis prêt / Envoyé au client</option>
+            <option value="accepted">Accepté</option>
+            <option value="declined">Refusé</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">
+            Tarif chiffré HT ({currencySymbol}) — Estimé : {quote.estimatedTotal} {currencySymbol}
+          </label>
+          <input
+            type="number"
+            min={0}
+            value={finalPrice}
+            onChange={(e) => setFinalPrice(e.target.value)}
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white font-mono-tech"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">
+            Message / Proposition visible par le client
+          </label>
+          <input
+            type="text"
+            value={proposalNote}
+            onChange={(e) => setProposalNote(e.target.value)}
+            placeholder="Détails inclus, planning proposé..."
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+          />
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() =>
+            onSave({
+              status,
+              finalPrice: finalPrice === '' ? null : Number(finalPrice),
+              adminProposalNote: proposalNote,
+            })
+          }
+          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          <span>Enregistrer le chiffrage & notifier le client</span>
+        </button>
+      </div>
+
+      {/* Internal Admin Notes */}
+      <div className="pt-3 border-t border-white/10 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90 flex items-center gap-1.5">
+          <MessageSquarePlus className="w-3.5 h-3.5" />
+          Notes internes privées (invisibles pour le client)
+        </div>
+        {notes.map((n) => (
+          <div
+            key={n.id}
+            className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/20 text-xs text-amber-100 flex items-center justify-between"
+          >
+            <span>
+              <strong>{n.authorName} :</strong> {n.content}
+            </span>
+            <button
+              type="button"
+              onClick={() => onDeleteNote(n.id)}
+              className="text-amber-300 hover:text-white cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={noteDraft}
+            onChange={(e) => onNoteDraftChange(e.target.value)}
+            placeholder="Ajouter une note interne d’équipe..."
+            className="flex-1 rounded-lg bg-[#080A12] border border-white/10 px-3 py-1.5 text-xs text-white"
+          />
+          <button
+            type="button"
+            onClick={onAddNote}
+            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer"
+          >
+            Ajouter note
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const OrderAdminCard: React.FC<{
+  order: OrderRecord;
+  currencySymbol: string;
+  notes: InternalNote[];
+  noteDraft: string;
+  onNoteDraftChange: (v: string) => void;
+  onAddNote: () => void;
+  onDeleteNote: (id: number) => void;
+  onSave: (payload: {
+    orderStatus: OrderRecord['orderStatus'];
+    paymentStatus: OrderRecord['paymentStatus'];
+    progressPercent: number;
+    stagingUrl: string;
+    deliveryNotes: string;
+  }) => void;
+  onInspect: () => void;
+}> = ({
+  order,
+  currencySymbol,
+  notes,
+  noteDraft,
+  onNoteDraftChange,
+  onAddNote,
+  onDeleteNote,
+  onSave,
+  onInspect,
+}) => {
+  const [orderStatus, setOrderStatus] = useState<OrderRecord['orderStatus']>(order.orderStatus);
+  const [paymentStatus, setPaymentStatus] = useState<OrderRecord['paymentStatus']>(
+    order.paymentStatus
+  );
+  const [progressPercent, setProgressPercent] = useState<number>(order.progressPercent);
+  const [stagingUrl, setStagingUrl] = useState<string>(order.stagingUrl);
+  const [deliveryNotes, setDeliveryNotes] = useState<string>(order.deliveryNotes);
+
+  return (
+    <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <span className="font-mono-tech text-xs text-emerald-400">
+            {order.reference} • {order.amount.toLocaleString('fr-FR')} {currencySymbol} HT •{' '}
+            {order.userName} ({order.userEmail})
+          </span>
+          <h3 className="font-display text-xl font-bold text-white mt-0.5">{order.projectName}</h3>
+        </div>
+        <button
+          type="button"
+          onClick={onInspect}
+          className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Eye className="w-4 h-4 text-cyan-400" />
+          <span>Inspecter la configuration</span>
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">Étape du projet</label>
+          <select
+            value={orderStatus}
+            onChange={(e) => setOrderStatus(e.target.value as OrderRecord['orderStatus'])}
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+          >
+            <option value="awaiting_kickoff">En attente de lancement</option>
+            <option value="discovery">Cadrage fonctionnel & UX</option>
+            <option value="design">Maquettage UI & Direction artistique</option>
+            <option value="development">Développement Full-Stack</option>
+            <option value="qa_testing">Recette, Tests iPhone & SEO</option>
+            <option value="completed">Terminé / Mis en ligne</option>
+            <option value="cancelled">Annulé</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">Statut du règlement</label>
+          <select
+            value={paymentStatus}
+            onChange={(e) => setPaymentStatus(e.target.value as OrderRecord['paymentStatus'])}
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+          >
+            <option value="unconfigured_pending">En attente (Hors ligne / Stripe non actif)</option>
+            <option value="awaiting_payment">En attente de règlement client</option>
+            <option value="paid">Payé / Réglé</option>
+            <option value="refunded">Remboursé</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">
+            Avancement global : {progressPercent} %
+          </label>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={progressPercent}
+            onChange={(e) => setProgressPercent(Number(e.target.value))}
+            className="w-full accent-indigo-500 mt-2 cursor-pointer"
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">
+            URL de préproduction ou du site livré
+          </label>
+          <input
+            type="url"
+            value={stagingUrl}
+            onChange={(e) => setStagingUrl(e.target.value)}
+            placeholder="https://preprod.client.fr"
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">
+            Compte-rendu d’avancement (visible dans l’espace client)
+          </label>
+          <input
+            type="text"
+            value={deliveryNotes}
+            onChange={(e) => setDeliveryNotes(e.target.value)}
+            placeholder="Ex : Maquettes validées, intégration mobile en cours..."
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+          />
+        </div>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() =>
+            onSave({ orderStatus, paymentStatus, progressPercent, stagingUrl, deliveryNotes })
+          }
+          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <Save className="w-3.5 h-3.5" />
+          <span>Mettre à jour la commande & le suivi client</span>
+        </button>
+      </div>
+
+      {/* Internal Notes */}
+      <div className="pt-3 border-t border-white/10 space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
+          Notes internes projet
+        </div>
+        {notes.map((n) => (
+          <div
+            key={n.id}
+            className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/20 text-xs text-amber-100 flex items-center justify-between"
+          >
+            <span>
+              <strong>{n.authorName} :</strong> {n.content}
+            </span>
+            <button
+              type="button"
+              onClick={() => onDeleteNote(n.id)}
+              className="text-amber-300 hover:text-white cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={noteDraft}
+            onChange={(e) => onNoteDraftChange(e.target.value)}
+            placeholder="Ajouter une note interne sur cette commande..."
+            className="flex-1 rounded-lg bg-[#080A12] border border-white/10 px-3 py-1.5 text-xs text-white"
+          />
+          <button
+            type="button"
+            onClick={onAddNote}
+            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer"
+          >
+            Ajouter note
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

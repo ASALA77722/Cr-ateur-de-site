@@ -1,0 +1,18 @@
+# Dependencies & builds
+node_modules/
+dist/
+.vite/
+
+# Local database & user uploads
+data/
+uploads/
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# Logs & OS
+*.log
+*.tsbuildinfo
+.DS_Store
