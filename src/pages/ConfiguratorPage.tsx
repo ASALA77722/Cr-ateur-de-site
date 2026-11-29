@@ -195,11 +195,47 @@ export const ConfiguratorPage: React.FC = () => {
   const [authFullName, setAuthFullName] = useState<string>('');
   const [authBusy, setAuthBusy] = useState<boolean>(false);
 
-  // Apply URL parameters (?configId=..., ?type=..., ?tier=...)
+  // Admin live-editing an already created client Quote or Order
+  const [adminEditTarget, setAdminEditTarget] = useState<{
+    quoteId?: number;
+    orderId?: number;
+    reference: string;
+    projectName: string;
+  } | null>(null);
+  const [savingAdminEdit, setSavingAdminEdit] = useState(false);
+
+  // Apply URL parameters (?configId=..., ?type=..., ?tier=..., ?adminQuoteId=..., ?adminOrderId=...)
   useEffect(() => {
+    const adminQuoteId = searchParams.get('adminQuoteId');
+    const adminOrderId = searchParams.get('adminOrderId');
     const configIdParam = searchParams.get('configId');
     const typeParam = searchParams.get('type') as SiteTypeId | null;
     const tierParam = searchParams.get('tier');
+
+    if ((adminQuoteId || adminOrderId) && user?.role === 'admin') {
+      const qs = adminOrderId ? `orderId=${adminOrderId}` : `quoteId=${adminQuoteId}`;
+      apiRequest<{ reference: string; projectName: string; data: SiteConfigurationData }>(
+        `/api/admin/projects/config?${qs}`
+      )
+        .then((res) => {
+          setConfig(res.data);
+          setProjectTitle(res.projectName);
+          setAdminEditTarget({
+            quoteId: adminQuoteId ? Number(adminQuoteId) : undefined,
+            orderId: adminOrderId ? Number(adminOrderId) : undefined,
+            reference: res.reference,
+            projectName: res.projectName,
+          });
+          showToast(
+            `Mode Admin actif : vous modifiez en direct le site ${res.reference}.`,
+            'info'
+          );
+        })
+        .catch((err) => {
+          showToast(err.message || 'Impossible de charger ce dossier client.', 'error');
+        });
+      return;
+    }
 
     if (configIdParam && user) {
       apiRequest<{ configuration: SavedConfiguration }>(
@@ -736,6 +772,67 @@ export const ConfiguratorPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
           {/* LEFT PANEL: STEP CONTROLS */}
           <div className="lg:col-span-6 xl:col-span-5 space-y-6">
+            {/* ADMIN DIRECT EDIT BANNER (Change any created site or domain ending anytime!) */}
+            {adminEditTarget && user?.role === 'admin' && (
+              <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-400/45 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-mono-tech uppercase font-bold text-amber-300">
+                      ⚡ Mode Admin — Modification directe du site créé
+                    </span>
+                    <div className="font-display font-bold text-sm text-white">
+                      {adminEditTarget.reference} — {adminEditTarget.projectName}
+                    </div>
+                  </div>
+                  <Link
+                    to="/admin"
+                    className="px-3 py-1.5 rounded-lg bg-white/10 text-xs text-white hover:bg-white/20"
+                  >
+                    ← Retour Admin
+                  </Link>
+                </div>
+                <p className="text-xs text-amber-100/90">
+                  Modifiez librement les couleurs, textes, pages, modules ou la fin du domaine (<strong>.fr</strong> / <strong>.com</strong>) à tout moment : le lien d’aperçu client se met à jour instantanément.
+                </p>
+                <button
+                  type="button"
+                  disabled={savingAdminEdit}
+                  onClick={async () => {
+                    setSavingAdminEdit(true);
+                    try {
+                      await apiRequest('/api/admin/projects/config', {
+                        method: 'PUT',
+                        body: JSON.stringify({
+                          quoteId: adminEditTarget.quoteId,
+                          orderId: adminEditTarget.orderId,
+                          data: config,
+                        }),
+                      });
+                      showToast(
+                        'Site client et lien de démonstration mis à jour instantanément !',
+                        'success'
+                      );
+                    } catch (err) {
+                      showToast(
+                        err instanceof Error ? err.message : 'Erreur sauvegarde Admin.',
+                        'error'
+                      );
+                    } finally {
+                      setSavingAdminEdit(false);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {savingAdminEdit ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>Enregistrer les modifications sur le site du client</span>
+                </button>
+              </div>
+            )}
+
             {/* Guided Progress & Anti-Lost Bar */}
             <div className="p-3.5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
@@ -2257,52 +2354,140 @@ export const ConfiguratorPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* BLOC 4 : NOM DE DOMAINE, TEXTES/PHOTOS CLÉ EN MAIN & INSPIRATIONS */}
+                {/* BLOC 4 : NOM DE DOMAINE (.FR / .COM), TEXTES/PHOTOS CLÉ EN MAIN & INSPIRATIONS */}
                 <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
                   <h2 className="text-sm font-display font-bold text-white">
-                    4. Nom de domaine, textes/photos & sites d’inspiration
+                    4. Fin de votre adresse web (.fr ou .com), textes & photos
                   </h2>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block text-xs text-slate-300 mb-1">
-                        Nom de domaine souhaité (adresse du site)
-                      </label>
+                  {/* Choix clair .fr vs .com vs Déjà propriétaire */}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-2">
+                      Quelle fin d’adresse souhaitez-vous pour votre site officiel ?
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {(
+                        [
+                          {
+                            ext: '.fr' as const,
+                            feat: 'domain-fr',
+                            status: 'need_new' as const,
+                            title: 'Domaine en .fr',
+                            sub: 'France officiel (env. 5 à 15 €)',
+                            badge: '+12 €',
+                          },
+                          {
+                            ext: '.com' as const,
+                            feat: 'domain-com',
+                            status: 'need_new' as const,
+                            title: 'Domaine en .com',
+                            sub: 'International (env. 10 à 20 €)',
+                            badge: '+18 €',
+                          },
+                          {
+                            ext: '.own' as const,
+                            feat: 'domain-setup',
+                            status: 'already_have' as const,
+                            title: 'J’ai déjà le mien',
+                            sub: 'Connexion incluse',
+                            badge: '0 €',
+                          },
+                        ]
+                      ).map((opt) => {
+                        const currentExt = config.company.domainExtension || '.fr';
+                        const active = currentExt === opt.ext;
+                        return (
+                          <button
+                            key={opt.ext}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => {
+                                const cleanedFeatures = prev.features.filter(
+                                  (f) => !['domain-fr', 'domain-com', 'domain-setup'].includes(f)
+                                );
+                                const rawRoot = (prev.company.domainName || '')
+                                  .replace(/^https?:\/\//, '')
+                                  .replace(/^www\./, '')
+                                  .replace(/\.(fr|com|net|org)$/i, '');
+                                const nextDomain =
+                                  rawRoot && opt.ext !== '.own'
+                                    ? `${rawRoot}${opt.ext}`
+                                    : prev.company.domainName || '';
+                                return {
+                                  ...prev,
+                                  features: [...cleanedFeatures, opt.feat],
+                                  company: {
+                                    ...prev.company,
+                                    domainExtension: opt.ext,
+                                    domainStatus: opt.status,
+                                    domainName: nextDomain,
+                                  },
+                                };
+                              })
+                            }
+                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${
+                              active
+                                ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                                : 'bg-[#080A12] border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-display font-bold text-xs text-white">
+                                {opt.title}
+                              </span>
+                              <span className="font-mono-tech text-[11px] font-bold text-emerald-300">
+                                {opt.badge}
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-slate-400">{opt.sub}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Nom souhaité pour votre adresse Internet
+                    </label>
+                    <div className="flex items-center rounded-xl bg-[#080A12] border border-white/15 overflow-hidden">
+                      <span className="px-3 py-2 text-xs font-mono-tech text-slate-400 bg-white/[0.03] border-r border-white/10">
+                        https://www.
+                      </span>
                       <input
                         type="text"
-                        value={config.company.domainName || ''}
-                        onChange={(e) =>
+                        value={(config.company.domainName || '')
+                          .replace(/^https?:\/\//, '')
+                          .replace(/^www\./, '')
+                          .replace(/\.(fr|com)$/i, '')}
+                        onChange={(e) => {
+                          const clean = e.target.value
+                            .toLowerCase()
+                            .replace(/^https?:\/\//, '')
+                            .replace(/^www\./, '')
+                            .replace(/\s+/g, '-');
+                          const ext = config.company.domainExtension || '.fr';
+                          const full =
+                            clean && ext !== '.own' && !clean.includes('.')
+                              ? `${clean}${ext}`
+                              : clean;
                           setConfig((prev) => ({
                             ...prev,
-                            company: { ...prev.company, domainName: e.target.value },
-                          }))
-                        }
-                        placeholder="Ex : www.mon-entreprise.fr"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
+                            company: { ...prev.company, domainName: full },
+                          }));
+                        }}
+                        placeholder="votre-entreprise"
+                        className="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm text-white font-mono-tech outline-none"
                       />
+                      {config.company.domainExtension !== '.own' && (
+                        <span className="px-3 py-2 text-xs font-mono-tech font-bold text-emerald-300 bg-emerald-500/10 border-l border-white/10">
+                          {config.company.domainExtension || '.fr'}
+                        </span>
+                      )}
                     </div>
-                    <div>
-                      <label className="block text-xs text-slate-300 mb-1">
-                        Avez-vous déjà ce nom de domaine ?
-                      </label>
-                      <select
-                        value={config.company.domainStatus || 'need_new'}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: {
-                              ...prev.company,
-                              domainStatus: e.target.value as 'need_new' | 'already_have' | 'unsure',
-                            },
-                          }))
-                        }
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
-                      >
-                        <option value="need_new">Non, je souhaite que vous le créiez pour moi</option>
-                        <option value="already_have">Oui, je possède déjà mon nom de domaine</option>
-                        <option value="unsure">Je ne sais pas, conseillez-moi</option>
-                      </select>
-                    </div>
+                    <p className="text-[11px] text-emerald-300/90 mt-1.5 leading-relaxed">
+                      ✓ <strong>Zéro avance inutile :</strong> vous testez d’abord votre site complet sur un lien d’aperçu temporaire gratuit. Dès votre validation et règlement, nous activons votre adresse officielle en <strong>{config.company.domainExtension === '.com' ? '.com' : '.fr'}</strong> !
+                    </p>
                   </div>
 
                   <div>

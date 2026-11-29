@@ -113,6 +113,7 @@ export interface CompanyIdentity {
   openingHours?: string;
   whatsapp?: string;
   domainName?: string;
+  domainExtension?: '.fr' | '.com' | '.own';
   domainStatus?: 'need_new' | 'already_have' | 'unsure';
   contentReadiness?: 'have_all' | 'need_help_texts' | 'need_all_turnkey';
   referenceUrls?: string;
@@ -383,4 +384,22 @@ export interface ActivityHistoryItem {
   details: string;
   entityRef: string;
   createdAt: string;
+}
+
+export interface DemoSiteRecord {
+  id: number;
+  slug: string;
+  quoteId: number | null;
+  orderId: number | null;
+  projectName: string;
+  domainRoot: string;
+  domainExt: '.fr' | '.com' | '.net' | '.org';
+  finalDomainUrl: string;
+  externalTestUrl: string;
+  status: 'active' | 'expired' | 'permanent';
+  durationHours: number;
+  expiresAt: string;
+  configSnapshot: SiteConfigurationData;
+  createdAt: string;
+  updatedAt: string;
 }

@@ -141,9 +141,22 @@ ${pagesLines.join('\n')}
 ${selectedFeaturesLines.length > 0 ? selectedFeaturesLines.join('\n') : '- Formulaire de contact standard'}
 
 --------------------------------------------------------------------
-7. CONTENUS, DOMAINE, FICHIERS JOINTS & CONSIGNES CLIENT
+7. CONTENUS, DOMAINE (.FR / .COM), FICHIERS JOINTS & CONSIGNES CLIENT
 --------------------------------------------------------------------
-- Nom de domaine souhaité : ${c.domainName || 'À définir'} (${domainStatusLabel})
+- Fin de domaine choisie : ${
+    c.domainExtension === '.com'
+      ? '.com (env. 10 à 20 € — à activer après paiement)'
+      : c.domainExtension === '.own'
+      ? 'Le client possède déjà son propre domaine'
+      : '.fr (env. 5 à 15 € — à activer après paiement)'
+  }
+- Nom de domaine complet visé : ${
+    c.domainName
+      ? c.domainName.includes('.')
+        ? c.domainName
+        : `${c.domainName}${c.domainExtension && c.domainExtension !== '.own' ? c.domainExtension : '.fr'}`
+      : `À définir en ${c.domainExtension && c.domainExtension !== '.own' ? c.domainExtension : '.fr'}`
+  } (${domainStatusLabel})
 - Préparation des textes & photos : ${contentReadinessLabel}
 - Sites exemples / Inspirations appréciées : ${c.referenceUrls || 'Aucune URL fournie'}
 - Logo URL : ${c.logoUrl || 'Aucun logo uploadé'}
@@ -154,5 +167,13 @@ ${c.customNotes || 'Aucune note'}
 ${meta.desiredDeadline ? `- Délai souhaité par le client : ${meta.desiredDeadline}` : ''}
 ${meta.clientMessage ? `- Message lors de la demande de devis :\n${meta.clientMessage}` : ''}
 ${meta.estimatedPrice !== undefined ? `- Budget / Tarif configuré : ${meta.estimatedPrice} ${currency} HT` : ''}
+
+--------------------------------------------------------------------
+8. ARCHITECTURE TECHNIQUE OBLIGATOIRE (APERÇU 48H & DOMAINE MODIFIABLE)
+--------------------------------------------------------------------
+- IMPORTANT : Ne JAMAIS coder le nom de domaine en dur dans le code du site créé.
+- Utiliser exclusivement des chemins relatifs et accepter n'importe quel nom d'hôte (0.0.0.0 + allowedHosts libre) afin que :
+  1) Le site puisse d'abord être envoyé au client sur un lien de démonstration temporaire (sans payer le .fr ni le .com d'avance) avec possibilité d'afficher un bandeau d'essai temporaire / expiration avant paiement.
+  2) Dès réception du paiement client, le propriétaire puisse brancher ou changer la fin du domaine (.fr, .com ou un autre nom) À TOUT MOMENT en 1 clic sans jamais refaire le site.
 ====================================================================`;
 }

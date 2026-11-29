@@ -10,11 +10,13 @@ import {
   DEFAULT_SITE_SETTINGS,
 } from '../../shared/defaults';
 import type {
+  DemoSiteRecord,
   DesignTemplate,
   FaqItem,
   FeatureCatalogItem,
   PricingTier,
   ShowcaseProject,
+  SiteConfigurationData,
   SiteSettings,
 } from '../../shared/types';
 
@@ -162,6 +164,24 @@ export function initDatabase(): void {
       key TEXT PRIMARY KEY,
       applied_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS demo_sites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      quote_id INTEGER,
+      order_id INTEGER,
+      project_name TEXT NOT NULL,
+      domain_root TEXT NOT NULL,
+      domain_ext TEXT NOT NULL DEFAULT '.fr',
+      final_domain_url TEXT NOT NULL DEFAULT '',
+      external_test_url TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      duration_hours INTEGER NOT NULL DEFAULT 48,
+      expires_at TEXT NOT NULL,
+      config_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 
   const now = new Date().toISOString();
@@ -301,6 +321,34 @@ export function initDatabase(): void {
       `INSERT INTO app_migrations (key, applied_at) VALUES ('features_v3_expanded_options', ?)`
     ).run(now);
   }
+
+  // Migration v4: Add .fr (12€) and .com (18€) domain options + update domain-setup label
+  const migV4 = db
+    .prepare(`SELECT key FROM app_migrations WHERE key = 'domains_v4_fr_com_demo'`)
+    .get();
+  if (!migV4) {
+    const upsertDomainFeat = db.prepare(
+      `INSERT OR REPLACE INTO features_catalog (slug, name, category, description, price, included_in_base, enabled, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    DEFAULT_FEATURES_CATALOG.filter((f) =>
+      ['domain-fr', 'domain-com', 'domain-setup'].includes(f.slug)
+    ).forEach((f) => {
+      upsertDomainFeat.run(
+        f.slug,
+        f.name,
+        f.category,
+        f.description,
+        f.price,
+        f.includedInBase ? 1 : 0,
+        f.enabled ? 1 : 0,
+        f.sortOrder
+      );
+    });
+    db.prepare(
+      `INSERT INTO app_migrations (key, applied_at) VALUES ('domains_v4_fr_com_demo', ?)`
+    ).run(now);
+  }
 }
 
 export function getSiteSettings(): SiteSettings {
@@ -384,4 +432,56 @@ export function logUserActivity(
     `INSERT INTO activity_logs (user_id, action_type, title, details, entity_ref, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`
   ).run(userId, actionType, title, details, entityRef, new Date().toISOString());
+}
+
+interface RawDemoRow {
+  id: number;
+  slug: string;
+  quote_id: number | null;
+  order_id: number | null;
+  project_name: string;
+  domain_root: string;
+  domain_ext: '.fr' | '.com' | '.net' | '.org';
+  final_domain_url: string;
+  external_test_url: string;
+  status: 'active' | 'expired' | 'permanent';
+  duration_hours: number;
+  expires_at: string;
+  config_json: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapDemoRow(r: RawDemoRow): DemoSiteRecord {
+  return {
+    id: r.id,
+    slug: r.slug,
+    quoteId: r.quote_id,
+    orderId: r.order_id,
+    projectName: r.project_name,
+    domainRoot: r.domain_root,
+    domainExt: r.domain_ext,
+    finalDomainUrl: r.final_domain_url,
+    externalTestUrl: r.external_test_url,
+    status: r.status,
+    durationHours: r.duration_hours,
+    expiresAt: r.expires_at,
+    configSnapshot: JSON.parse(r.config_json) as SiteConfigurationData,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+
+export function getAllDemoSites(): DemoSiteRecord[] {
+  const rows = db
+    .prepare(`SELECT * FROM demo_sites ORDER BY updated_at DESC`)
+    .all() as unknown as RawDemoRow[];
+  return rows.map(mapDemoRow);
+}
+
+export function getDemoSiteBySlug(slug: string): DemoSiteRecord | null {
+  const row = db
+    .prepare(`SELECT * FROM demo_sites WHERE slug = ?`)
+    .get(slug.trim().toLowerCase()) as RawDemoRow | undefined;
+  return row ? mapDemoRow(row) : null;
 }

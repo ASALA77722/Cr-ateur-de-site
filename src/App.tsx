@@ -18,6 +18,9 @@ const ClientPortalPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
+const DemoSitePage = lazy(() =>
+  import('./pages/DemoSitePage').then((m) => ({ default: m.DemoSitePage }))
+);
 
 const ScrollManager: React.FC = () => {
   const { pathname, hash } = useLocation();
@@ -38,16 +41,18 @@ const PageLoader: React.FC = () => (
 const AppLayout: React.FC = () => {
   const location = useLocation();
   const isStudioConfigurator = location.pathname.startsWith('/configurateur');
+  const isDemoRoute = location.pathname.startsWith('/demo/');
 
   return (
     <div className="min-h-dvh flex flex-col bg-[#07080D] text-[#F4F6FB]">
       <ScrollManager />
-      <Navbar />
+      {!isDemoRoute && <Navbar />}
       <main className="flex-1">
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/configurateur" element={<ConfiguratorPage />} />
+            <Route path="/demo/:slug" element={<DemoSitePage />} />
             <Route path="/connexion" element={<AuthPage />} />
             <Route path="/inscription" element={<AuthPage />} />
             <Route path="/espace-client" element={<ClientPortalPage />} />
@@ -56,7 +61,7 @@ const AppLayout: React.FC = () => {
           </Routes>
         </Suspense>
       </main>
-      {!isStudioConfigurator && <Footer />}
+      {!isStudioConfigurator && !isDemoRoute && <Footer />}
     </div>
   );
 };

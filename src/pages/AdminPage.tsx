@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
+  Clock,
   Copy,
   CreditCard,
+  ExternalLink,
   Eye,
   FileText,
   FolderKanban,
+  Globe,
   LayoutDashboard,
   LayoutTemplate,
   Loader2,
@@ -24,6 +28,7 @@ import {
 } from 'lucide-react';
 import { formatFullCreationBrief, type BriefMetadata } from '../../shared/briefFormatter';
 import type {
+  DemoSiteRecord,
   DesignTemplate,
   FeatureCatalogItem,
   InternalNote,
@@ -57,6 +62,7 @@ interface AdminOverviewResponse {
   quotes: QuoteRecord[];
   orders: OrderRecord[];
   notes: InternalNote[];
+  demos?: DemoSiteRecord[];
   adminSettings?: SiteSettings;
   resendConfigured?: boolean;
   stripeStatus: {
@@ -729,6 +735,11 @@ export const AdminPage: React.FC = () => {
                   <QuoteAdminCard
                     key={q.id}
                     quote={q}
+                    demo={
+                      (overview.demos || []).find((d) => d.quoteId === q.id) || null
+                    }
+                    onRefreshOverview={loadAdminOverview}
+                    showToast={showToast}
                     currencySymbol={catalog.settings.currencySymbol}
                     notes={overview.notes.filter(
                       (n) => n.entityType === 'quote' && n.entityId === q.id
@@ -786,6 +797,13 @@ export const AdminPage: React.FC = () => {
                   <OrderAdminCard
                     key={ord.id}
                     order={ord}
+                    demo={
+                      (overview.demos || []).find(
+                        (d) => d.orderId === ord.id || d.quoteId === ord.quoteId
+                      ) || null
+                    }
+                    onRefreshOverview={loadAdminOverview}
+                    showToast={showToast}
                     currencySymbol={catalog.settings.currencySymbol}
                     notes={overview.notes.filter(
                       (n) => n.entityType === 'order' && n.entityId === ord.id
@@ -1733,8 +1751,350 @@ export const AdminPage: React.FC = () => {
   );
 };
 
+const DemoControlPanel: React.FC<{
+  quoteId?: number;
+  orderId?: number;
+  projectName: string;
+  clientName?: string;
+  configSnapshot: SiteConfigurationData;
+  demo: DemoSiteRecord | null;
+  onRefreshOverview: () => Promise<void>;
+  showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}> = ({
+  quoteId,
+  orderId,
+  projectName,
+  clientName,
+  configSnapshot,
+  demo,
+  onRefreshOverview,
+  showToast,
+}) => {
+  const defaultRoot = (
+    demo?.domainRoot ||
+    configSnapshot.company.domainName ||
+    configSnapshot.company.companyName ||
+    projectName
+  )
+    .toLowerCase()
+    .replace(/^https?:\/\//, '')
+    .replace(/^www\./, '')
+    .replace(/\.(fr|com|net|org)$/i, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+
+  const initialExt: '.fr' | '.com' | '.net' | '.org' =
+    demo?.domainExt ||
+    (configSnapshot.company.domainExtension === '.com' ? '.com' : '.fr');
+
+  const [domainRoot, setDomainRoot] = useState(defaultRoot || 'mon-site');
+  const [domainExt, setDomainExt] = useState<'.fr' | '.com' | '.net' | '.org'>(initialExt);
+  const [externalTestUrl, setExternalTestUrl] = useState(demo?.externalTestUrl || '');
+  const [finalDomainUrl, setFinalDomainUrl] = useState(demo?.finalDomainUrl || '');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (demo) {
+      setDomainRoot(demo.domainRoot);
+      setDomainExt(demo.domainExt);
+      setExternalTestUrl(demo.externalTestUrl || '');
+      setFinalDomainUrl(demo.finalDomainUrl || '');
+    }
+  }, [demo]);
+
+  const demoPublicUrl = demo ? `${window.location.origin}/demo/${demo.slug}` : '';
+  const isExpiredNow =
+    demo &&
+    (demo.status === 'expired' ||
+      (demo.status === 'active' && Date.now() > Date.parse(demo.expiresAt)));
+
+  const handleCreateOrResetDemo = async (hours = 48) => {
+    setBusy(true);
+    try {
+      if (demo) {
+        await apiRequest(`/api/admin/demos/${demo.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            domainRoot,
+            domainExt,
+            externalTestUrl,
+            finalDomainUrl,
+            status: 'active',
+            resetTimerHours: hours,
+          }),
+        });
+      } else {
+        await apiRequest('/api/admin/demos', {
+          method: 'POST',
+          body: JSON.stringify({
+            quoteId,
+            orderId,
+            domainRoot,
+            domainExt,
+            externalTestUrl,
+            finalDomainUrl,
+            durationHours: hours,
+            status: 'active',
+          }),
+        });
+      }
+      await onRefreshOverview();
+      showToast(
+        `Lien de test activé pour ${hours}h (autodestruction automatique si non payé) !`,
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur activation lien démo.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUpdateDemoStatus = async (
+    nextStatus: 'active' | 'expired' | 'permanent',
+    toastMsg: string
+  ) => {
+    if (!demo) {
+      await handleCreateOrResetDemo(48);
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiRequest(`/api/admin/demos/${demo.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          domainRoot,
+          domainExt,
+          externalTestUrl,
+          finalDomainUrl,
+          status: nextStatus,
+        }),
+      });
+      await onRefreshOverview();
+      showToast(toastMsg, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur mise à jour.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyClientMessage = async () => {
+    const url = demoPublicUrl || `${window.location.origin}/demo/${domainRoot}`;
+    const text = `Bonjour${clientName ? ` ${clientName}` : ''},\n\nVotre site Internet est prêt en avant-première ! Vous pouvez le tester dès maintenant sur téléphone et ordinateur via ce lien temporaire :\n👉 ${url}\n\n⏳ Attention : s'agissant d'un lien de préproduction non réglé, cet aperçu se désactive automatiquement sous ${demo?.durationHours || 48}h.\n\nDès validation de votre règlement, nous réservons et branchons définitivement votre adresse officielle : www.${domainRoot}${domainExt} !`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Message + Lien de test 48h copiés ! Prêt à envoyer par SMS / WhatsApp / Mail.', 'success');
+    } catch {
+      showToast(url, 'info');
+    }
+  };
+
+  const editHref = orderId
+    ? `/configurateur?adminOrderId=${orderId}`
+    : `/configurateur?adminQuoteId=${quoteId}`;
+
+  return (
+    <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/35 via-[#080B14] to-emerald-950/20 border border-indigo-400/30 space-y-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Globe className="w-4 h-4 text-emerald-400" />
+          <span className="font-display font-bold text-xs sm:text-sm text-white">
+            Pilotage Lien de Test (Autodestruction) & Domaine Final (.fr / .com)
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {demo && (
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-mono-tech font-bold ${
+                demo.status === 'permanent'
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+                  : isExpiredNow
+                  ? 'bg-rose-500/20 text-rose-300 border border-rose-400/30'
+                  : 'bg-amber-500/20 text-amber-200 border border-amber-400/30'
+              }`}
+            >
+              {demo.status === 'permanent'
+                ? `✅ Déverrouillé (${demo.domainRoot}${demo.domainExt})`
+                : isExpiredNow
+                ? '🔒 Expiré / Autodétruit'
+                : `⏳ En test jusqu'au ${new Date(demo.expiresAt).toLocaleString('fr-FR')}`}
+            </span>
+          )}
+
+          <Link
+            to={editHref}
+            className="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <Palette className="w-3.5 h-3.5" />
+            <span>Modifier ce site à tout moment</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* Domain Root + Changeable Ending (.fr / .com) */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+        <div className="md:col-span-5">
+          <label className="block text-[11px] text-slate-400 mb-1">
+            Nom & fin du domaine (modifiable à tout moment)
+          </label>
+          <div className="flex rounded-xl bg-[#06080F] border border-white/15 overflow-hidden">
+            <span className="px-2.5 py-2 text-xs font-mono-tech text-slate-500 border-r border-white/10">
+              www.
+            </span>
+            <input
+              type="text"
+              value={domainRoot}
+              onChange={(e) => setDomainRoot(e.target.value)}
+              className="flex-1 min-w-0 bg-transparent px-2.5 py-2 text-xs text-white font-mono-tech outline-none"
+            />
+            <select
+              value={domainExt}
+              onChange={(e) =>
+                setDomainExt(e.target.value as '.fr' | '.com' | '.net' | '.org')
+              }
+              className="bg-emerald-500/15 text-emerald-300 font-mono-tech font-bold text-xs px-2.5 py-2 border-l border-white/10 outline-none cursor-pointer"
+            >
+              <option value=".fr" className="bg-[#080A12] text-white">
+                .fr (5–15 €)
+              </option>
+              <option value=".com" className="bg-[#080A12] text-white">
+                .com (10–20 €)
+              </option>
+              <option value=".net" className="bg-[#080A12] text-white">
+                .net
+              </option>
+              <option value=".org" className="bg-[#080A12] text-white">
+                .org
+              </option>
+            </select>
+          </div>
+        </div>
+
+        <div className="md:col-span-4">
+          <label className="block text-[11px] text-slate-400 mb-1">
+            URL externe du site créé (optionnel, encapsulé sous le chrono 48h)
+          </label>
+          <input
+            type="url"
+            value={externalTestUrl}
+            onChange={(e) => setExternalTestUrl(e.target.value)}
+            placeholder="https://projet-test.onrender.com (optionnel)"
+            className="w-full rounded-xl bg-[#06080F] border border-white/15 px-3 py-2 text-xs text-white"
+          />
+        </div>
+
+        <div className="md:col-span-3">
+          <label className="block text-[11px] text-slate-400 mb-1">
+            URL officielle finale (une fois payé)
+          </label>
+          <input
+            type="url"
+            value={finalDomainUrl}
+            onChange={(e) => setFinalDomainUrl(e.target.value)}
+            placeholder={`https://www.${domainRoot}${domainExt}`}
+            className="w-full rounded-xl bg-[#06080F] border border-white/15 px-3 py-2 text-xs text-white"
+          />
+        </div>
+      </div>
+
+      {/* Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleCreateOrResetDemo(48)}
+            className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>{demo ? 'Relancer test 48h' : 'Générer lien de test (autodestruction 48h)'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleCreateOrResetDemo(24)}
+            className="px-2.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs cursor-pointer"
+          >
+            24h
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => handleCreateOrResetDemo(72)}
+            className="px-2.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 text-xs cursor-pointer"
+          >
+            72h
+          </button>
+
+          {demo && (
+            <>
+              <button
+                type="button"
+                onClick={copyClientMessage}
+                className="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/35 text-cyan-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copier message + lien test client</span>
+              </button>
+
+              <a
+                href={`/demo/${demo.slug}`}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white text-xs inline-flex items-center gap-1"
+              >
+                <span>Voir /demo/{demo.slug}</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {demo && demo.status !== 'expired' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                handleUpdateDemoStatus(
+                  'expired',
+                  'Lien de démonstration coupé et autodétruit immédiatement.'
+                )
+              }
+              className="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-300 text-xs font-semibold cursor-pointer"
+            >
+              Autodétruire maintenant
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              handleUpdateDemoStatus(
+                'permanent',
+                `Site déverrouillé définitivement ! Fin enregistrée : www.${domainRoot}${domainExt}`
+              )
+            }
+            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold cursor-pointer"
+          >
+            ✅ Payé : Débloquer & Enregistrer {domainExt}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const QuoteAdminCard: React.FC<{
   quote: QuoteRecord;
+  demo: DemoSiteRecord | null;
+  onRefreshOverview: () => Promise<void>;
+  showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   currencySymbol: string;
   notes: InternalNote[];
   noteDraft: string;
@@ -1750,6 +2110,9 @@ const QuoteAdminCard: React.FC<{
   onInspect: (mode: 'brief' | 'preview') => void;
 }> = ({
   quote,
+  demo,
+  onRefreshOverview,
+  showToast,
   currencySymbol,
   notes,
   noteDraft,
@@ -1817,6 +2180,16 @@ const QuoteAdminCard: React.FC<{
           <strong className="text-white">Brief client :</strong> {quote.clientMessage}
         </div>
       )}
+
+      <DemoControlPanel
+        quoteId={quote.id}
+        projectName={quote.projectName}
+        clientName={quote.userName}
+        configSnapshot={quote.configSnapshot}
+        demo={demo}
+        onRefreshOverview={onRefreshOverview}
+        showToast={showToast}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
         <div>
@@ -1924,6 +2297,9 @@ const QuoteAdminCard: React.FC<{
 
 const OrderAdminCard: React.FC<{
   order: OrderRecord;
+  demo: DemoSiteRecord | null;
+  onRefreshOverview: () => Promise<void>;
+  showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   currencySymbol: string;
   notes: InternalNote[];
   noteDraft: string;
@@ -1941,6 +2317,9 @@ const OrderAdminCard: React.FC<{
   onInspect: (mode: 'brief' | 'preview') => void;
 }> = ({
   order,
+  demo,
+  onRefreshOverview,
+  showToast,
   currencySymbol,
   notes,
   noteDraft,
@@ -1996,6 +2375,17 @@ const OrderAdminCard: React.FC<{
           </button>
         </div>
       </div>
+
+      <DemoControlPanel
+        orderId={order.id}
+        quoteId={order.quoteId}
+        projectName={order.projectName}
+        clientName={order.userName}
+        configSnapshot={order.configSnapshot}
+        demo={demo}
+        onRefreshOverview={onRefreshOverview}
+        showToast={showToast}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
