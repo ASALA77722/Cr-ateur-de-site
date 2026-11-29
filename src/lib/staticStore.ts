@@ -509,6 +509,14 @@ export async function handleStaticApiRequest<T>(
       return { settings: db.settings } as unknown as T;
     }
 
+    if (path === '/api/admin/notifications/test' && method === 'POST') {
+      return {
+        webhookSent: false,
+        emailSent: false,
+        details: 'Les webhooks/e-mails temps réel nécessitent l’exécution sur votre serveur Node (Render).',
+      } as unknown as T;
+    }
+
     if (path === '/api/admin/pricing' && method === 'PUT') {
       db.pricingTiers = body.tiers;
       saveDb(db);

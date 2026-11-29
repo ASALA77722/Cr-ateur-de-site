@@ -501,6 +501,7 @@ export const ConfiguratorPage: React.FC = () => {
 
       setLoadedConfigId(res.configurationId);
       setSubmittedQuote(res.quote);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       showToast(`Demande de devis ${res.quote.reference} transmise avec succès !`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur envoi devis.', 'error');
@@ -1785,39 +1786,80 @@ export const ConfiguratorPage: React.FC = () => {
                 </div>
 
                 {submittedQuote ? (
-                  <div className="p-6 sm:p-8 rounded-2xl bg-emerald-950/30 border border-emerald-400/40 space-y-5">
+                  <div className="p-6 sm:p-8 rounded-2xl bg-emerald-950/35 border border-emerald-400/45 space-y-5 shadow-2xl">
                     <div className="flex items-start gap-3.5">
                       <CheckCircle2 className="w-8 h-8 text-emerald-400 shrink-0" />
-                      <div className="space-y-1">
-                        <div className="text-xs font-mono-tech uppercase text-emerald-300">
-                          Confirmation enregistrée • Référence {submittedQuote.reference}
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-mono-tech uppercase text-emerald-300 font-semibold">
+                          Devis enregistré • Référence {submittedQuote.reference}
                         </div>
-                        <h2 className="font-display text-xl font-bold text-white">
-                          Votre demande de devis a bien été transmise !
+                        <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
+                          Votre demande de devis a bien été envoyée !
                         </h2>
                         <p className="text-sm text-slate-300 leading-relaxed">
-                          Votre configuration complète est sauvegardée dans votre espace client. Vous
-                          pouvez suivre son chiffrage, échanger avec l’équipe, modifier votre
-                          configuration ou valider directement votre commande.
+                          Le dossier complet pour{' '}
+                          <strong className="text-white">{submittedQuote.projectName}</strong> (estimation{' '}
+                          <strong className="text-emerald-300">
+                            {submittedQuote.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                            {catalog.settings.currencySymbol} HT
+                          </strong>
+                          ) est enregistré dans votre espace client et transmis au tableau de bord de
+                          l’agence.
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-3 pt-2">
-                      <Link
-                        to="/espace-client?tab=quotes"
-                        className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold inline-flex items-center gap-2"
-                      >
-                        <span>Consulter et valider mon devis dans l’espace client</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </Link>
+                    <div className="flex flex-col sm:flex-row flex-wrap gap-3 pt-2">
                       <button
                         type="button"
-                        onClick={() => setSubmittedQuote(null)}
+                        onClick={async () => {
+                          try {
+                            const res = await apiRequest<{ order: { reference: string } }>(
+                              `/api/client/quotes/${submittedQuote.id}/accept`,
+                              { method: 'POST' }
+                            );
+                            showToast(
+                              `Commande ${res.order.reference} validée avec succès !`,
+                              'success'
+                            );
+                            navigate('/espace-client?tab=orders');
+                          } catch (err) {
+                            showToast(
+                              err instanceof Error ? err.message : 'Erreur validation commande.',
+                              'error'
+                            );
+                          }
+                        }}
+                        className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-600/20"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Valider ce devis & Commander maintenant</span>
+                      </button>
+
+                      <Link
+                        to="/espace-client?tab=quotes"
+                        className="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+                      >
+                        <span>Voir mon devis dans l’espace client</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </Link>
+
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
                         className="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white cursor-pointer"
                       >
-                        Continuer à ajuster la configuration
+                        Imprimer / Enregistrer en PDF
                       </button>
+
+                      {user?.role === 'admin' && (
+                        <Link
+                          to="/admin"
+                          className="px-4 py-3 rounded-xl bg-amber-500/20 border border-amber-400/35 text-xs font-semibold text-amber-200 inline-flex items-center justify-center"
+                        >
+                          Ouvrir côté Admin (/admin)
+                        </Link>
+                      )}
                     </div>
                   </div>
                 ) : (
@@ -2027,7 +2069,7 @@ export const ConfiguratorPage: React.FC = () => {
                         Finaliser votre demande de devis
                       </h2>
 
-                      {!config.company.companyName.trim() && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
                           <label className="block text-xs text-slate-300 mb-1">
                             Nom de votre entreprise ou du projet *
@@ -2043,10 +2085,28 @@ export const ConfiguratorPage: React.FC = () => {
                               }))
                             }
                             placeholder="Ex : Cabinet Horizon"
-                            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+                            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-400"
                           />
                         </div>
-                      )}
+
+                        <div>
+                          <label className="block text-xs text-slate-300 mb-1">
+                            Téléphone de contact (recommandé)
+                          </label>
+                          <input
+                            type="tel"
+                            value={config.company.phone}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, phone: e.target.value },
+                              }))
+                            }
+                            placeholder="+33 6 00 00 00 00"
+                            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-400"
+                          />
+                        </div>
+                      </div>
 
                       <div>
                         <label className="block text-xs text-slate-300 mb-1">

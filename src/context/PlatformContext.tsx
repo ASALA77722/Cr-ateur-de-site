@@ -114,7 +114,7 @@ export const PlatformProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       {/* Global Toast Stack */}
       <div
         aria-live="polite"
-        className="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-[100] flex flex-col gap-2 pointer-events-none safe-bottom"
+        className="fixed bottom-20 lg:bottom-5 right-4 left-4 sm:left-auto sm:w-96 z-[100] flex flex-col gap-2 pointer-events-none safe-bottom"
       >
         {toasts.map((toast) => (
           <div

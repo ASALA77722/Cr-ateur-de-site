@@ -8,6 +8,10 @@ import {
   logUserActivity,
 } from '../db/database';
 import { createStripeCheckoutSession, getStripeStatus } from '../services/stripeService';
+import {
+  triggerOrderNotification,
+  triggerQuoteNotification,
+} from '../services/notificationService';
 import { calculatePriceBreakdown } from '../../shared/pricing';
 import type {
   ActivityHistoryItem,
@@ -415,9 +419,17 @@ clientRouter.post('/quotes', requireAuth, (req, res) => {
   const createdQuote = db.prepare(`SELECT * FROM quotes WHERE id = ?`).get(quoteId) as Parameters<
     typeof mapQuoteRow
   >[0];
+  const mappedQuote = mapQuoteRow(createdQuote);
+
+  triggerQuoteNotification(
+    mappedQuote,
+    req.user!.fullName,
+    req.user!.email,
+    req.user!.phone
+  );
 
   res.status(201).json({
-    quote: mapQuoteRow(createdQuote),
+    quote: mappedQuote,
     configurationId: configId,
   });
 });
@@ -503,8 +515,16 @@ clientRouter.post('/quotes/:id/accept', requireAuth, (req, res) => {
   const createdOrder = db.prepare(`SELECT * FROM orders WHERE id = ?`).get(orderId) as Parameters<
     typeof mapOrderRow
   >[0];
+  const mappedOrder = mapOrderRow(createdOrder);
 
-  res.status(201).json({ order: mapOrderRow(createdOrder) });
+  triggerOrderNotification(
+    mappedOrder,
+    req.user!.fullName,
+    req.user!.email,
+    req.user!.phone
+  );
+
+  res.status(201).json({ order: mappedOrder });
 });
 
 clientRouter.post('/orders/:id/documents', requireAuth, (req, res) => {

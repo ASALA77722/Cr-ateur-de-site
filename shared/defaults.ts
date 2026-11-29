@@ -26,6 +26,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     'Grille tarifaire positionnée 75 % en dessous des tarifs moyens constatés en agence web traditionnelle grâce à notre architecture optimisée. Les paramètres restent librement ajustables depuis l’administration et sont confirmés sur devis.',
   footerLegalNote:
     'Atelier Vecteur — Plateforme professionnelle de conception et commande de sites Internet sur mesure.',
+  notificationWebhookUrl: '',
+  notificationEmailTo: '',
 };
 
 export const SITE_TYPES: SiteTypeDefinition[] = [
