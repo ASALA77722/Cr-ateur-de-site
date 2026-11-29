@@ -136,6 +136,7 @@ export function initDatabase(): void {
       progress_percent INTEGER NOT NULL DEFAULT 10,
       staging_url TEXT NOT NULL DEFAULT '',
       delivery_notes TEXT NOT NULL DEFAULT '',
+      payment_link_url TEXT NOT NULL DEFAULT '',
       stripe_session_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -419,6 +420,72 @@ export function initDatabase(): void {
 
     db.prepare(
       `INSERT INTO app_migrations (key, applied_at) VALUES ('professional_refonte_v5', ?)`
+    ).run(now);
+  }
+
+  // Ensure orders.payment_link_url exists on upgraded databases
+  const orderColumns = db.prepare(`PRAGMA table_info(orders)`).all() as { name: string }[];
+  if (!orderColumns.some((c) => c.name === 'payment_link_url')) {
+    db.prepare(`ALTER TABLE orders ADD COLUMN payment_link_url TEXT NOT NULL DEFAULT ''`).run();
+  }
+
+  // Migration v6: Owner identity (greg.0110@icloud.com), remove fake contact placeholders, and enable Card -> Kraken settlement options
+  const ownerKrakenMig = db
+    .prepare(`SELECT key FROM app_migrations WHERE key = 'owner_kraken_setup_v6'`)
+    .get();
+  if (!ownerKrakenMig) {
+    const cur = getSiteSettings();
+    const isOldEmail =
+      !cur.contactEmail ||
+      cur.contactEmail === 'contact@atelier-vecteur.fr' ||
+      cur.contactEmail === 'direction@atelier-vecteur.fr';
+    const isOldPhone =
+      cur.contactPhone === '+33 (0)1 86 95 42 10' || cur.contactPhone === '01 86 95 42 10';
+    const isOldAddress =
+      !cur.contactAddress ||
+      cur.contactAddress.includes('Faubourg Saint-Honoré') ||
+      cur.contactAddress.includes('Paris •');
+
+    const updatedSettings: SiteSettings = {
+      ...DEFAULT_SITE_SETTINGS,
+      ...cur,
+      contactEmail: isOldEmail ? 'greg.0110@icloud.com' : cur.contactEmail,
+      contactPhone: isOldPhone ? '' : cur.contactPhone,
+      contactAddress: isOldAddress
+        ? 'France — Conception & accompagnement à distance'
+        : cur.contactAddress,
+      notificationEmailTo: cur.notificationEmailTo?.trim()
+        ? cur.notificationEmailTo
+        : 'greg.0110@icloud.com',
+      paymentCardCheckoutUrl: cur.paymentCardCheckoutUrl ?? '',
+      paymentCardProviderLabel:
+        cur.paymentCardProviderLabel || DEFAULT_SITE_SETTINGS.paymentCardProviderLabel,
+      paymentSepaIban: cur.paymentSepaIban ?? '',
+      paymentSepaBic: cur.paymentSepaBic ?? '',
+      paymentSepaBeneficiary: cur.paymentSepaBeneficiary ?? '',
+      paymentCryptoEnabled: cur.paymentCryptoEnabled ?? true,
+      paymentCryptoAsset: cur.paymentCryptoAsset || DEFAULT_SITE_SETTINGS.paymentCryptoAsset,
+      paymentCryptoNetwork: cur.paymentCryptoNetwork || DEFAULT_SITE_SETTINGS.paymentCryptoNetwork,
+      paymentCryptoAddress: cur.paymentCryptoAddress ?? '',
+      paymentInstructionsNote:
+        cur.paymentInstructionsNote || DEFAULT_SITE_SETTINGS.paymentInstructionsNote,
+    };
+
+    db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
+      JSON.stringify(updatedSettings),
+      now
+    );
+
+    const paymentFaq = DEFAULT_FAQ_ITEMS.find((f) => f.sortOrder === 8);
+    if (paymentFaq) {
+      db.prepare(`UPDATE faq_items SET answer = ? WHERE question = ?`).run(
+        paymentFaq.answer,
+        paymentFaq.question
+      );
+    }
+
+    db.prepare(
+      `INSERT INTO app_migrations (key, applied_at) VALUES ('owner_kraken_setup_v6', ?)`
     ).run(now);
   }
 }

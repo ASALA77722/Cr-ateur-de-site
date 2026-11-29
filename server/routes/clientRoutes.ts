@@ -5,6 +5,7 @@ import {
   getDesignTemplates,
   getFeaturesCatalog,
   getPricingTiers,
+  getSiteSettings,
   logUserActivity,
 } from '../db/database';
 import { createStripeCheckoutSession, getStripeStatus } from '../services/stripeService';
@@ -101,6 +102,7 @@ function mapOrderRow(row: {
   progress_percent: number;
   staging_url: string;
   delivery_notes: string;
+  payment_link_url?: string;
   stripe_session_id: string | null;
   created_at: string;
   updated_at: string;
@@ -119,6 +121,7 @@ function mapOrderRow(row: {
     progressPercent: row.progress_percent,
     stagingUrl: row.staging_url,
     deliveryNotes: row.delivery_notes,
+    paymentLinkUrl: row.payment_link_url || '',
     stripeSessionId: row.stripe_session_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -589,39 +592,57 @@ clientRouter.post('/orders/:id/checkout', requireAuth, async (req, res) => {
       return;
     }
 
-    const stripe = getStripeStatus();
-    if (!stripe.configured) {
-      res.status(409).json({
-        code: 'STRIPE_NOT_CONFIGURED',
-        error:
-          'Le module de paiement Stripe est prêt dans l’architecture mais les clés API Stripe ne sont pas encore activées par l’administrateur. Votre commande est bien enregistrée et aucun paiement fictif n’est simulé.',
-      });
+    const nowIso = new Date().toISOString();
+    const orderSpecificUrl = (orderRow.payment_link_url || '').trim();
+    if (/^https?:\/\//i.test(orderSpecificUrl)) {
+      db.prepare(
+        `UPDATE orders SET payment_status = 'awaiting_payment', updated_at = ? WHERE id = ?`
+      ).run(nowIso, orderRow.id);
+      res.json({ checkoutUrl: orderSpecificUrl, mode: 'order_payment_link' });
       return;
     }
 
-    const originHeader = req.headers.origin || `${req.protocol}://${req.get('host')}`;
-    const baseUrl = process.env.PUBLIC_BASE_URL?.trim() || originHeader;
+    const stripe = getStripeStatus();
+    if (stripe.configured) {
+      const originHeader = req.headers.origin || `${req.protocol}://${req.get('host')}`;
+      const baseUrl = process.env.PUBLIC_BASE_URL?.trim() || originHeader;
 
-    const session = await createStripeCheckoutSession({
-      orderId: orderRow.id,
-      orderReference: orderRow.reference,
-      projectName: orderRow.project_name,
-      amountEuros: orderRow.amount,
-      customerEmail: req.user!.email,
-      successUrl: `${baseUrl}/espace-client?tab=orders&payment=success&order=${orderRow.reference}`,
-      cancelUrl: `${baseUrl}/espace-client?tab=orders&payment=cancelled&order=${orderRow.reference}`,
+      const session = await createStripeCheckoutSession({
+        orderId: orderRow.id,
+        orderReference: orderRow.reference,
+        projectName: orderRow.project_name,
+        amountEuros: orderRow.amount,
+        customerEmail: req.user!.email,
+        successUrl: `${baseUrl}/espace-client?tab=orders&payment=success&order=${orderRow.reference}`,
+        cancelUrl: `${baseUrl}/espace-client?tab=orders&payment=cancelled&order=${orderRow.reference}`,
+      });
+
+      db.prepare(
+        `UPDATE orders SET stripe_session_id = ?, payment_status = 'awaiting_payment', updated_at = ? WHERE id = ?`
+      ).run(session.id, nowIso, orderRow.id);
+
+      res.json({ checkoutUrl: session.url, sessionId: session.id, mode: 'stripe' });
+      return;
+    }
+
+    const settings = getSiteSettings();
+    const globalCardUrl = (settings.paymentCardCheckoutUrl || '').trim();
+    if (/^https?:\/\//i.test(globalCardUrl)) {
+      db.prepare(
+        `UPDATE orders SET payment_status = 'awaiting_payment', updated_at = ? WHERE id = ?`
+      ).run(nowIso, orderRow.id);
+      res.json({ checkoutUrl: globalCardUrl, mode: 'global_card_link' });
+      return;
+    }
+
+    res.status(409).json({
+      code: 'STRIPE_NOT_CONFIGURED',
+      error:
+        'Votre commande est bien enregistrée. Vous pouvez régler simplement en Euros par Carte Bancaire (aucun compte crypto requis), par virement ou en option crypto : consultez ci-dessous vos modalités de règlement sécurisé.',
     });
-
-    db.prepare(`UPDATE orders SET stripe_session_id = ?, payment_status = 'awaiting_payment', updated_at = ? WHERE id = ?`).run(
-      session.id,
-      new Date().toISOString(),
-      orderRow.id
-    );
-
-    res.json({ checkoutUrl: session.url, sessionId: session.id });
   } catch (err) {
     res.status(500).json({
-      error: err instanceof Error ? err.message : 'Impossible d’initialiser la session Stripe.',
+      error: err instanceof Error ? err.message : 'Impossible d’initialiser la session de paiement.',
     });
   }
 });

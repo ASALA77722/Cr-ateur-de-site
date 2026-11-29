@@ -496,6 +496,17 @@ export const ClientPortalPage: React.FC = () => {
                                   <span>Ouvrir le lien de préproduction</span>
                                 </a>
                               )}
+
+                              {order.paymentStatus !== 'paid' && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPaymentInfoModal(order)}
+                                  className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <CreditCard className="w-3.5 h-3.5" />
+                                  <span>Régler par Carte Bancaire</span>
+                                </button>
+                              )}
                             </div>
 
                             <label className="px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-slate-200 inline-flex items-center gap-1.5 cursor-pointer">
@@ -781,10 +792,15 @@ export const ClientPortalPage: React.FC = () => {
                           {ord.paymentStatus === 'paid' && 'Réglée'}
                           {ord.paymentStatus === 'awaiting_payment' && 'En attente de règlement'}
                           {ord.paymentStatus === 'unconfigured_pending' &&
-                            'Enregistrée — En attente d’ouverture du règlement'}
+                            'Enregistrée — Prête pour règlement'}
                           {ord.paymentStatus === 'refunded' && 'Remboursée'}
                         </strong>
                       </div>
+                      {ord.paymentStatus !== 'paid' && (
+                        <div className="text-[11px] text-indigo-300/90 pt-0.5">
+                          Paiement simple en Euros par Carte Bancaire (aucun compte crypto requis)
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
@@ -796,7 +812,7 @@ export const ClientPortalPage: React.FC = () => {
                         <button
                           type="button"
                           disabled={busyActionId === ord.id}
-                          onClick={() => handlePayOrder(ord)}
+                          onClick={() => setPaymentInfoModal(ord)}
                           className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                         >
                           {busyActionId === ord.id ? (
@@ -804,7 +820,7 @@ export const ClientPortalPage: React.FC = () => {
                           ) : (
                             <CreditCard className="w-4 h-4" />
                           )}
-                          <span>Régler la commande</span>
+                          <span>Régler par Carte Bancaire / Options</span>
                         </button>
                       )}
                     </div>
@@ -992,56 +1008,194 @@ export const ClientPortalPage: React.FC = () => {
         </div>
       )}
 
-      {/* STRIPE TRANSPARENT ARCHITECTURE STATUS MODAL (NO FAKE PAYMENT) */}
+      {/* MULTI-RAIL TRANSPARENT SETTLEMENT MODAL (CARD PRIMARY -> KRAKEN + OPTIONAL SEPA / CRYPTO) */}
       {paymentInfoModal && (
         <div
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setPaymentInfoModal(null)}
         >
           <div
-            className="max-w-lg w-full rounded-2xl bg-[#0E121F] border border-white/15 p-6 sm:p-7 space-y-4 shadow-2xl"
+            className="max-w-xl w-full rounded-2xl bg-[#0E121F] border border-white/15 p-6 sm:p-7 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-amber-300">
-                <CreditCard className="w-5 h-5" />
-                <h3 className="font-display font-bold text-lg text-white">
-                  Paiement en ligne en attente d’activation
+              <div>
+                <div className="inline-flex items-center gap-2 text-xs font-mono-tech text-indigo-300 mb-1">
+                  <CreditCard className="w-4 h-4" />
+                  <span>Règlement sécurisé • {paymentInfoModal.reference}</span>
+                </div>
+                <h3 className="font-display font-bold text-xl text-white">
+                  Régler votre commande ({paymentInfoModal.amount.toLocaleString('fr-FR')}{' '}
+                  {catalog.settings.currencySymbol} HT)
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPaymentInfoModal(null)}
-                className="p-1 rounded-lg bg-white/5 text-slate-400 hover:text-white"
+                className="p-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Votre commande <strong>{paymentInfoModal.reference}</strong> d’un montant de{' '}
-              <strong>
-                {paymentInfoModal.amount.toLocaleString('fr-FR')} {catalog.settings.currencySymbol}{' '}
-                HT
-              </strong>{' '}
-              est bien enregistrée dans notre système.
-            </p>
-            <p className="text-xs text-slate-400 leading-relaxed bg-[#080A12] border border-white/10 rounded-xl p-3.5">
-              Conformément à notre politique de sécurité, aucun paiement fictif n’est simulé : le
-              connecteur officiel <strong>Stripe Checkout</strong> est prêt dans l’architecture et
-              s’activera automatiquement dès que l’administrateur aura renseigné sa clé{' '}
-              <code className="text-indigo-300">STRIPE_SECRET_KEY</code>. Dans l’intervalle, notre
-              équipe vous contactera à l’adresse <strong>{user.email}</strong> pour les modalités de
-              règlement.
-            </p>
+            {catalog.settings.paymentInstructionsNote && (
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {catalog.settings.paymentInstructionsNote}
+              </p>
+            )}
 
-            <div className="flex justify-end pt-2">
+            {/* 1. CARTE BANCAIRE / APPLE PAY (PRIMARY — NO CRYPTO NEEDED BY CLIENT) */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-indigo-500/10 border border-indigo-400/30 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-display font-bold text-sm sm:text-base text-white">
+                  <CreditCard className="w-4 h-4 text-indigo-300" />
+                  <span>
+                    {catalog.settings.paymentCardProviderLabel ||
+                      'Carte Bancaire (Visa, Mastercard, Apple Pay)'}
+                  </span>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/25 text-indigo-100">
+                  Moyen principal • En Euros (€)
+                </span>
+              </div>
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Payez normalement avec votre carte bancaire habituelle en Euros.{' '}
+                <strong className="text-white">
+                  Aucun compte ni portefeuille crypto n’est nécessaire.
+                </strong>
+              </p>
+
+              {Boolean(
+                paymentInfoModal.paymentLinkUrl?.trim() ||
+                  catalog.stripeStatus.configured ||
+                  catalog.settings.paymentCardCheckoutUrl?.trim()
+              ) ? (
+                <button
+                  type="button"
+                  disabled={busyActionId === paymentInfoModal.id}
+                  onClick={() => handlePayOrder(paymentInfoModal)}
+                  className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  {busyActionId === paymentInfoModal.id ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CreditCard className="w-4 h-4" />
+                  )}
+                  <span>
+                    Payer {paymentInfoModal.amount.toLocaleString('fr-FR')}{' '}
+                    {catalog.settings.currencySymbol} HT par Carte Bancaire
+                  </span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-[#080A12] border border-white/10 space-y-2.5 text-xs text-slate-300">
+                  <p className="leading-relaxed">
+                    Votre commande <strong>{paymentInfoModal.reference}</strong> est bien
+                    enregistrée. Conformément à notre politique de sécurité, aucun paiement fictif
+                    n’est simulé : votre lien de paiement par Carte Bancaire sécurisé vous est
+                    transmis sur <strong>{user.email}</strong> dès vérification finale.
+                  </p>
+                  <a
+                    href={`mailto:${catalog.settings.contactEmail}?subject=${encodeURIComponent(
+                      `Lien de paiement Carte Bancaire — Commande ${paymentInfoModal.reference}`
+                    )}&body=${encodeURIComponent(
+                      `Bonjour,\n\nJe souhaite recevoir mon lien de règlement sécurisé par Carte Bancaire pour la commande ${paymentInfoModal.reference} (${paymentInfoModal.projectName} — ${paymentInfoModal.amount} € HT).\n\nMerci !`
+                    )}`}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors"
+                  >
+                    <CreditCard className="w-3.5 h-3.5" />
+                    <span>Demander mon lien Carte Bancaire immédiat</span>
+                  </a>
+                </div>
+              )}
+            </div>
+
+            {/* 2. OPTIONAL SEPA EUR TRANSFER (SHOWN WHEN CONFIGURED BY OWNER) */}
+            {catalog.settings.paymentSepaIban?.trim() && (
+              <div className="p-4 rounded-2xl bg-[#080A12] border border-white/10 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display font-bold text-sm text-white">
+                    Option : Virement bancaire SEPA (Euros)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(catalog.settings.paymentSepaIban || '');
+                      showToast('IBAN copié dans le presse-papiers.', 'success');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] text-indigo-300 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copier l’IBAN</span>
+                  </button>
+                </div>
+                <div className="text-xs text-slate-300 space-y-1 font-mono-tech">
+                  {catalog.settings.paymentSepaBeneficiary && (
+                    <div>Titulaire : {catalog.settings.paymentSepaBeneficiary}</div>
+                  )}
+                  <div>IBAN : {catalog.settings.paymentSepaIban}</div>
+                  {catalog.settings.paymentSepaBic && (
+                    <div>BIC : {catalog.settings.paymentSepaBic}</div>
+                  )}
+                  <div className="text-indigo-300">
+                    Libellé à indiquer : {paymentInfoModal.reference}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3. OPTIONAL CRYPTO DEPOSIT (SECONDARY — ONLY IF CLIENT PREFERS CRYPTO) */}
+            {catalog.settings.paymentCryptoEnabled !== false &&
+              catalog.settings.paymentCryptoAddress?.trim() && (
+                <div className="p-4 rounded-2xl bg-[#080A12] border border-white/10 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display font-bold text-sm text-white">
+                      Option secondaire : Règlement en Crypto-actifs (facultatif)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(catalog.settings.paymentCryptoAddress || '');
+                        showToast('Adresse crypto copiée dans le presse-papiers.', 'success');
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-[11px] text-indigo-300 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Copy className="w-3 h-3" />
+                      <span>Copier l’adresse</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Uniquement si vous préférez régler directement en crypto-actifs plutôt que par
+                    Carte Bancaire :
+                  </p>
+                  <div className="text-xs text-slate-200 space-y-1">
+                    {catalog.settings.paymentCryptoAsset && (
+                      <div>
+                        <span className="text-slate-400">Actifs acceptés :</span>{' '}
+                        <strong>{catalog.settings.paymentCryptoAsset}</strong>
+                      </div>
+                    )}
+                    {catalog.settings.paymentCryptoNetwork && (
+                      <div>
+                        <span className="text-slate-400">Réseau :</span>{' '}
+                        <strong>{catalog.settings.paymentCryptoNetwork}</strong>
+                      </div>
+                    )}
+                    <div className="p-2.5 rounded-xl bg-black/40 border border-white/10 font-mono-tech text-[11px] text-indigo-200 break-all">
+                      {catalog.settings.paymentCryptoAddress}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            <div className="flex justify-end pt-1">
               <button
                 type="button"
                 onClick={() => setPaymentInfoModal(null)}
-                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-white text-xs font-semibold cursor-pointer"
               >
-                J’ai compris
+                Fermer
               </button>
             </div>
           </div>

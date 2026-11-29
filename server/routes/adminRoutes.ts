@@ -161,6 +161,7 @@ adminRouter.get('/overview', (_req, res) => {
     progress_percent: number;
     staging_url: string;
     delivery_notes: string;
+    payment_link_url?: string;
     stripe_session_id: string | null;
     created_at: string;
     updated_at: string;
@@ -182,6 +183,7 @@ adminRouter.get('/overview', (_req, res) => {
     progressPercent: o.progress_percent,
     stagingUrl: o.staging_url,
     deliveryNotes: o.delivery_notes,
+    paymentLinkUrl: o.payment_link_url || '',
     stripeSessionId: o.stripe_session_id,
     createdAt: o.created_at,
     updatedAt: o.updated_at,
@@ -279,6 +281,7 @@ adminRouter.put('/orders/:id', (req, res) => {
         progress_percent: number;
         staging_url: string;
         delivery_notes: string;
+        payment_link_url?: string;
       }
     | undefined;
 
@@ -324,12 +327,26 @@ adminRouter.put('/orders/:id', (req, res) => {
       ? req.body.deliveryNotes.trim()
       : existing.delivery_notes;
 
+  const paymentLinkUrl =
+    typeof req.body?.paymentLinkUrl === 'string'
+      ? req.body.paymentLinkUrl.trim()
+      : existing.payment_link_url || '';
+
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE orders
-     SET order_status = ?, payment_status = ?, progress_percent = ?, staging_url = ?, delivery_notes = ?, updated_at = ?
+     SET order_status = ?, payment_status = ?, progress_percent = ?, staging_url = ?, delivery_notes = ?, payment_link_url = ?, updated_at = ?
      WHERE id = ?`
-  ).run(orderStatus, paymentStatus, progressPercent, stagingUrl, deliveryNotes, now, orderId);
+  ).run(
+    orderStatus,
+    paymentStatus,
+    progressPercent,
+    stagingUrl,
+    deliveryNotes,
+    paymentLinkUrl,
+    now,
+    orderId
+  );
 
   logUserActivity(
     existing.user_id,
@@ -422,6 +439,46 @@ adminRouter.put('/settings', (req, res) => {
       typeof req.body?.notificationEmailTo === 'string'
         ? req.body.notificationEmailTo.trim()
         : current.notificationEmailTo || '',
+    paymentCardCheckoutUrl:
+      typeof req.body?.paymentCardCheckoutUrl === 'string'
+        ? req.body.paymentCardCheckoutUrl.trim()
+        : current.paymentCardCheckoutUrl || '',
+    paymentCardProviderLabel:
+      typeof req.body?.paymentCardProviderLabel === 'string'
+        ? req.body.paymentCardProviderLabel.trim()
+        : current.paymentCardProviderLabel || 'Carte Bancaire (Visa, Mastercard, Apple Pay)',
+    paymentSepaIban:
+      typeof req.body?.paymentSepaIban === 'string'
+        ? req.body.paymentSepaIban.trim()
+        : current.paymentSepaIban || '',
+    paymentSepaBic:
+      typeof req.body?.paymentSepaBic === 'string'
+        ? req.body.paymentSepaBic.trim()
+        : current.paymentSepaBic || '',
+    paymentSepaBeneficiary:
+      typeof req.body?.paymentSepaBeneficiary === 'string'
+        ? req.body.paymentSepaBeneficiary.trim()
+        : current.paymentSepaBeneficiary || '',
+    paymentCryptoEnabled:
+      typeof req.body?.paymentCryptoEnabled === 'boolean'
+        ? req.body.paymentCryptoEnabled
+        : current.paymentCryptoEnabled ?? true,
+    paymentCryptoAsset:
+      typeof req.body?.paymentCryptoAsset === 'string'
+        ? req.body.paymentCryptoAsset.trim()
+        : current.paymentCryptoAsset || 'USDC / EURC / BTC / ETH',
+    paymentCryptoNetwork:
+      typeof req.body?.paymentCryptoNetwork === 'string'
+        ? req.body.paymentCryptoNetwork.trim()
+        : current.paymentCryptoNetwork || '',
+    paymentCryptoAddress:
+      typeof req.body?.paymentCryptoAddress === 'string'
+        ? req.body.paymentCryptoAddress.trim()
+        : current.paymentCryptoAddress || '',
+    paymentInstructionsNote:
+      typeof req.body?.paymentInstructionsNote === 'string'
+        ? req.body.paymentInstructionsNote.trim()
+        : current.paymentInstructionsNote || '',
   };
 
   db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(

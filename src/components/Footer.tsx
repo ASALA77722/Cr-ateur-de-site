@@ -186,19 +186,23 @@ export const Footer: React.FC = () => {
                     {settings.contactEmail}
                   </a>
                 </li>
-                <li className="flex items-start gap-2.5">
-                  <Phone className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                  <a
-                    href={`tel:${settings.contactPhone.replace(/\s+/g, '')}`}
-                    className="hover:text-white transition-colors"
-                  >
-                    {settings.contactPhone}
-                  </a>
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <MapPin className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                  <span>{settings.contactAddress}</span>
-                </li>
+                {settings.contactPhone?.trim() && (
+                  <li className="flex items-start gap-2.5">
+                    <Phone className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                    <a
+                      href={`tel:${settings.contactPhone.replace(/\s+/g, '')}`}
+                      className="hover:text-white transition-colors"
+                    >
+                      {settings.contactPhone}
+                    </a>
+                  </li>
+                )}
+                {settings.contactAddress?.trim() && (
+                  <li className="flex items-start gap-2.5">
+                    <MapPin className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                    <span>{settings.contactAddress}</span>
+                  </li>
+                )}
               </ul>
             </div>
           </div>
@@ -244,8 +248,8 @@ export const Footer: React.FC = () => {
                   {settings.brandName} — {settings.contactAddress}.
                 </p>
                 <p>
-                  <strong className="text-white">Contact :</strong> {settings.contactEmail} •{' '}
-                  {settings.contactPhone}.
+                  <strong className="text-white">Contact :</strong> {settings.contactEmail}
+                  {settings.contactPhone?.trim() ? ` • ${settings.contactPhone}` : ''}.
                 </p>
                 <p>
                   <strong className="text-white">Propriété intellectuelle :</strong> L’ensemble de
@@ -286,8 +290,10 @@ export const Footer: React.FC = () => {
                   officiel (.fr, .com ou domaine existant).
                 </p>
                 <p>
-                  <strong className="text-white">3. Propriété :</strong> À complet règlement de la
-                  prestation convenue, le client dispose de la pleine propriété de son site Internet.
+                  <strong className="text-white">3. Règlement & Propriété :</strong> Le règlement
+                  s’effectue simplement en Euros par Carte Bancaire (aucun compte crypto requis),
+                  virement ou option crypto-actifs sur demande. À complet règlement de la prestation
+                  convenue, le client dispose de la pleine propriété de son site Internet.
                 </p>
               </div>
             )}

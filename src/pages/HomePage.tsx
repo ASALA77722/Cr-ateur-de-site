@@ -1162,15 +1162,17 @@ export const HomePage: React.FC = () => {
                   </span>
                   <span>{settings.contactEmail}</span>
                 </a>
-                <a
-                  href={`tel:${settings.contactPhone.replace(/\s+/g, '')}`}
-                  className="flex items-center gap-3 hover:text-white transition-colors"
-                >
-                  <span className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-indigo-400">
-                    <Phone className="w-4 h-4" />
-                  </span>
-                  <span>{settings.contactPhone}</span>
-                </a>
+                {settings.contactPhone?.trim() && (
+                  <a
+                    href={`tel:${settings.contactPhone.replace(/\s+/g, '')}`}
+                    className="flex items-center gap-3 hover:text-white transition-colors"
+                  >
+                    <span className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-indigo-400">
+                      <Phone className="w-4 h-4" />
+                    </span>
+                    <span>{settings.contactPhone}</span>
+                  </a>
+                )}
               </div>
 
               <div className="p-5 rounded-2xl surface-card space-y-3">
