@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUpRight,
+  BadgePercent,
   Check,
   ChevronDown,
   Code2,
@@ -11,9 +12,13 @@ import {
   Layers,
   Lock,
   Palette,
+  ShieldCheck,
   Sliders,
   Smartphone,
   Sparkles,
+  TrendingDown,
+  X,
+  Zap,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
 import { createDefaultConfiguration, buildPagesFromTypes, SITE_TYPES } from '../../shared/defaults';
@@ -95,6 +100,32 @@ export const HomePage: React.FC = () => {
     navigate('/configurateur');
   };
 
+  const lowestTier = React.useMemo(() => {
+    if (!pricingTiers.length) {
+      return { basePrice: 290, marketReferencePrice: 1160 };
+    }
+    return pricingTiers.reduce((min, t) => (t.basePrice < min.basePrice ? t : min), pricingTiers[0]);
+  }, [pricingTiers]);
+
+  const lowestMarketRef = lowestTier.marketReferencePrice || lowestTier.basePrice * 4;
+  const lowestSavingEuro = Math.max(0, lowestMarketRef - lowestTier.basePrice);
+
+  const maxDiscountPercent = React.useMemo(() => {
+    if (!pricingTiers.length) return 75;
+    const pcts = pricingTiers.map((t) => {
+      const mkt = t.marketReferencePrice || t.basePrice * 4;
+      return mkt > t.basePrice ? Math.round((1 - t.basePrice / mkt) * 100) : 50;
+    });
+    return Math.max(...pcts);
+  }, [pricingTiers]);
+
+  const maxSavingEuro = React.useMemo(() => {
+    if (!pricingTiers.length) return 3570;
+    return Math.max(
+      ...pricingTiers.map((t) => Math.max(0, (t.marketReferencePrice || t.basePrice * 4) - t.basePrice))
+    );
+  }, [pricingTiers]);
+
   const servicesList = [
     {
       num: '01',
@@ -104,6 +135,7 @@ export const HomePage: React.FC = () => {
         'Chaque écran est dessiné autour de votre positionnement unique : hiérarchie visuelle sur mesure, micro-interactions fluides, temps de chargement instantané et adaptation millimétrée aux smartphones comme aux grands écrans.',
       highlights: ['Identité graphique dédiée', 'Responsive iPhone & Retina', 'Structure SEO native'],
       presetType: 'vitrine',
+      tierSlug: 'essentiel',
     },
     {
       num: '02',
@@ -113,6 +145,7 @@ export const HomePage: React.FC = () => {
         'Un parcours d’achat pensé pour éliminer toute friction : fiches produits immersives, recherche instantanée, panier persistant, espace client et back-office intuitif pour piloter vos produits et commandes.',
       highlights: ['Catalogue & variantes', 'Tunnel d’achat optimisé', 'Prêt pour Stripe Checkout'],
       presetType: 'boutique',
+      tierSlug: 'premium',
     },
     {
       num: '03',
@@ -122,6 +155,7 @@ export const HomePage: React.FC = () => {
         'Captez vos réservations et rendez-vous en direct 24h/24, sans intermédiaire ni commission, grâce à des modules métiers intégrés à votre image.',
       highlights: ['Disponibilités claires', 'Zéro commission externe', 'Notifications instantanées'],
       presetType: 'reservation',
+      tierSlug: 'professionnel',
     },
     {
       num: '04',
@@ -131,6 +165,7 @@ export const HomePage: React.FC = () => {
         'Déployez un véritable outil opérationnel pour vos clients ou partenaires : comptes privés, partage de documents, suivi de dossiers et architecture évolutive.',
       highlights: ['Comptes sécurisés', 'Architecture évolutive', 'Accompagnement technique'],
       presetType: 'personnalise',
+      tierSlug: 'sur-mesure',
     },
   ];
 
@@ -147,23 +182,68 @@ export const HomePage: React.FC = () => {
       />
 
       {/* 1. HERO SECTION */}
-      <section className="relative pt-10 pb-20 sm:pt-16 sm:pb-28 lg:pt-20 lg:pb-32 bg-architectural-grid border-b border-white/[0.07]">
+      <section className="relative pt-8 pb-16 sm:pt-14 sm:pb-24 lg:pt-16 lg:pb-28 bg-architectural-grid border-b border-white/[0.07]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
             {/* Left Copy */}
-            <div className="lg:col-span-6 space-y-7">
-              <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-white/[0.04] border border-white/12 text-xs font-medium text-indigo-200">
-                <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                <span>{settings.heroBadge}</span>
+            <div className="lg:col-span-6 space-y-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono-tech font-bold text-emerald-300 shadow-lg shadow-emerald-950/30">
+                  <TrendingDown className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>JUSQU’À -{maxDiscountPercent} % MOINS CHER QUE LE MARCHÉ</span>
+                </div>
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/12 text-xs font-medium text-indigo-200">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                  <span>{settings.heroBadge}</span>
+                </div>
               </div>
 
-              <h1 className="font-display font-bold text-4xl sm:text-5xl lg:text-[3.45rem] tracking-tight text-white leading-[1.07]">
+              <h1 className="font-display font-bold text-4xl sm:text-5xl lg:text-[3.35rem] tracking-tight text-white leading-[1.07]">
                 {settings.heroMainTitle}
               </h1>
 
               <p className="text-base sm:text-lg text-slate-300/90 leading-relaxed max-w-xl">
                 {settings.heroSubtitle}
               </p>
+
+              {/* Immediate Above-The-Fold Price & Savings Hook */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-emerald-950/45 via-[#0D1322] to-indigo-950/40 border border-emerald-400/30 shadow-xl shadow-black/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-mono-tech uppercase tracking-wider text-emerald-300 font-semibold">
+                      Offre Direct Studio • Zéro intermédiaire
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-2.5">
+                    <span className="text-sm text-slate-400">Votre site pro dès</span>
+                    <span className="font-mono-tech text-3xl sm:text-4xl font-bold text-white">
+                      {lowestTier.basePrice.toLocaleString('fr-FR')} {settings.currencySymbol}
+                    </span>
+                    <span className="text-xs text-slate-300">HT</span>
+                    <span className="text-sm line-through font-mono-tech text-rose-300/80">
+                      {lowestMarketRef.toLocaleString('fr-FR')} {settings.currencySymbol}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-300">
+                    Économisez dès{' '}
+                    <strong className="text-emerald-300">
+                      {lowestSavingEuro.toLocaleString('fr-FR')} {settings.currencySymbol}
+                    </strong>{' '}
+                    face à une agence classique • Aperçu gratuit avant achat
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    document.getElementById('tarifs')?.scrollIntoView({ behavior: 'smooth' })
+                  }
+                  className="shrink-0 px-4 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <BadgePercent className="w-4 h-4 text-emerald-300" />
+                  <span>Voir tous les prix</span>
+                </button>
+              </div>
 
               {/* Primary CTAs */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-1">
@@ -172,34 +252,38 @@ export const HomePage: React.FC = () => {
                   className="px-7 py-4 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-semibold text-sm sm:text-base shadow-xl shadow-indigo-600/25 transition-all flex items-center justify-center gap-2.5"
                 >
                   <Sparkles className="w-5 h-5" />
-                  <span>Créer mon site</span>
+                  <span>
+                    Créer mon site dès {lowestTier.basePrice} {settings.currencySymbol}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
 
                 <button
                   type="button"
                   onClick={() =>
-                    document.getElementById('realisations')?.scrollIntoView({ behavior: 'smooth' })
+                    document.getElementById('tarifs')?.scrollIntoView({ behavior: 'smooth' })
                   }
-                  className="px-6 py-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/12 text-slate-100 font-medium text-sm sm:text-base transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="px-6 py-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-slate-100 font-medium text-sm sm:text-base transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <span>Découvrir nos réalisations</span>
+                  <span>Comparer nos offres (-{maxDiscountPercent} %)</span>
                 </button>
               </div>
 
               {/* Architectural Trust Strip */}
               <div className="pt-4 grid grid-cols-3 gap-4 border-t border-white/[0.08]">
                 <div>
+                  <div className="font-mono-tech text-lg sm:text-xl font-bold text-emerald-400">
+                    0 {settings.currencySymbol}/mois
+                  </div>
+                  <div className="text-xs text-slate-400 mt-0.5">Sans abonnement imposé</div>
+                </div>
+                <div>
                   <div className="font-mono-tech text-lg sm:text-xl font-bold text-white">100 %</div>
-                  <div className="text-xs text-slate-400 mt-0.5">Sur mesure selon vos choix</div>
+                  <div className="text-xs text-slate-400 mt-0.5">Vous êtes propriétaire du site</div>
                 </div>
                 <div>
-                  <div className="font-mono-tech text-lg sm:text-xl font-bold text-white">7 étapes</div>
-                  <div className="text-xs text-slate-400 mt-0.5">Configurateur interactif live</div>
-                </div>
-                <div>
-                  <div className="font-mono-tech text-lg sm:text-xl font-bold text-white">Multi-écrans</div>
-                  <div className="text-xs text-slate-400 mt-0.5">iPhone, Tablette & Desktop</div>
+                  <div className="font-mono-tech text-lg sm:text-xl font-bold text-white">En direct</div>
+                  <div className="text-xs text-slate-400 mt-0.5">Testez le rendu avant de payer</div>
                 </div>
               </div>
             </div>
@@ -209,7 +293,7 @@ export const HomePage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <span className="text-xs text-slate-400 flex items-center gap-1.5">
                   <Sliders className="w-3.5 h-3.5 text-indigo-400" />
-                  Testez la réactivité de notre moteur de prévisualisation :
+                  Testez gratuitement le rendu de votre futur site :
                 </span>
                 <div className="flex items-center gap-1.5">
                   {(['futuriste', 'luxe', 'elegant', 'moderne'] as DesignStyleId[]).map((st) => (
@@ -237,6 +321,230 @@ export const HomePage: React.FC = () => {
                 />
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. NOS TARIFS IMBATTABLES & COMPARATIF MARCHÉ (PLACÉ EN HAUT POUR CONVERTIR IMMÉDIATEMENT) */}
+      <section id="tarifs" className="py-16 sm:py-24 bg-[#090C16] border-b border-white/[0.07] relative">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          {/* Header + Big Savings Proof */}
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+            <div className="max-w-3xl space-y-3">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono-tech font-bold text-emerald-300">
+                <BadgePercent className="w-4 h-4 text-emerald-400" />
+                <span>TARIFS DIRECT CRÉATEUR • -50 % À -{maxDiscountPercent} % SOUS LES AGENCES</span>
+              </div>
+              <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold text-white leading-tight">
+                Le même niveau d’exigence qu’une grande agence, jusqu’à {maxDiscountPercent} % moins cher.
+              </h2>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                Pourquoi payer des milliers d’euros de frais de structure ? Chez{' '}
+                <strong className="text-white">{settings.brandName}</strong>, vous configurez votre
+                site en direct et ne payez que l’essentiel : un design haut de gamme, rapide et rentable dès le premier client.
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-400/30 shrink-0">
+              <div className="text-[11px] font-mono-tech uppercase text-emerald-300">
+                Économie constatée sur votre projet
+              </div>
+              <div className="font-mono-tech text-2xl sm:text-3xl font-bold text-white mt-0.5">
+                Jusqu’à -{maxSavingEuro.toLocaleString('fr-FR')} {settings.currencySymbol}
+              </div>
+              <div className="text-xs text-slate-300 mt-0.5">
+                Devis détaillé immédiat • Sans engagement
+              </div>
+            </div>
+          </div>
+
+          {/* Visual Duel: Classical Agency vs Us */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="rounded-2xl p-6 border border-rose-500/20 bg-[#0D0F18] space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono-tech uppercase tracking-wider text-rose-300/90 font-semibold">
+                  Agence web traditionnelle
+                </span>
+                <span className="font-mono-tech text-sm font-bold text-rose-300 line-through">
+                  1 200 € à 5 000 €+ HT
+                </span>
+              </div>
+              <ul className="space-y-2.5 text-xs sm:text-sm text-slate-400">
+                <li className="flex items-start gap-2.5">
+                  <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>Frais commerciaux, locaux coûteux et intermédiaires répercutés sur votre facture</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>2 à 3 semaines d’attente juste pour obtenir un devis sans aucun aperçu visuel</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <span>Abonnements mensuels souvent obligatoires (80 € à 190 €/mois) sans être propriétaire</span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded-2xl p-6 border border-emerald-400/40 bg-gradient-to-br from-emerald-950/35 via-[#0D1422] to-indigo-950/35 space-y-4 shadow-xl shadow-emerald-950/20">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono-tech uppercase tracking-wider text-emerald-300 font-bold flex items-center gap-1.5">
+                  <Zap className="w-4 h-4 text-emerald-400" />
+                  Votre site avec {settings.brandName}
+                </span>
+                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/35 font-mono-tech text-sm font-bold text-emerald-200">
+                  Dès {lowestTier.basePrice} {settings.currencySymbol} HT (-{maxDiscountPercent} %)
+                </span>
+              </div>
+              <ul className="space-y-2.5 text-xs sm:text-sm text-slate-200">
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Tarif direct studio :</strong> zéro intermédiaire, votre budget va 100 % dans la qualité de votre site
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Zéro surprise :</strong> vous visualisez votre site en direct sur iPhone & PC avant même de commander
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>100 % propriétaire & sans abonnement imposé :</strong> rentabilisé dès vos premiers clients
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          {/* 4 High-Impact Pricing Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
+            {pricingTiers.map((tier) => {
+              const marketRef = tier.marketReferencePrice || tier.basePrice * 4;
+              const savingEuro = Math.max(0, marketRef - tier.basePrice);
+              const savingPct =
+                marketRef > tier.basePrice
+                  ? Math.round((1 - tier.basePrice / marketRef) * 100)
+                  : 0;
+
+              return (
+                <div
+                  key={tier.slug}
+                  className={`relative rounded-2xl p-6 sm:p-7 flex flex-col justify-between border transition-all ${
+                    tier.highlighted
+                      ? 'bg-gradient-to-b from-indigo-950/75 via-[#0F1528] to-[#0B0E1A] border-indigo-400/70 shadow-2xl shadow-indigo-950/50 ring-1 ring-indigo-400/30'
+                      : 'bg-[#0C101D] border-white/12 hover:border-indigo-400/40'
+                  }`}
+                >
+                  {tier.highlighted && (
+                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-gradient-to-r from-indigo-500 to-cyan-500 text-white text-[11px] font-bold uppercase tracking-wider shadow-lg whitespace-nowrap">
+                      ★ Offre la plus choisie
+                    </div>
+                  )}
+
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-display text-xl font-bold text-white">{tier.name}</h3>
+                        {savingPct > 0 && (
+                          <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono-tech font-bold bg-emerald-500/20 border border-emerald-400/40 text-emerald-300">
+                            -{savingPct} %
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-300 min-h-[36px] leading-relaxed">
+                        {tier.description}
+                      </p>
+                    </div>
+
+                    {/* Prominent Price & Savings Block */}
+                    <div className="p-4 rounded-xl bg-[#070A13] border border-white/10 space-y-2">
+                      {marketRef > tier.basePrice && (
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-slate-400">Prix agence constaté :</span>
+                          <span className="line-through font-mono-tech text-rose-300/85 font-semibold">
+                            {marketRef.toLocaleString('fr-FR')} {settings.currencySymbol} HT
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-xs text-slate-400">Dès</span>
+                        <span className="font-mono-tech text-4xl font-bold text-white tracking-tight">
+                          {tier.basePrice.toLocaleString('fr-FR')} {settings.currencySymbol}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-300">HT</span>
+                      </div>
+
+                      {savingEuro > 0 && (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono-tech font-semibold text-emerald-300 w-full justify-center">
+                          <span>
+                            Vous économisez {savingEuro.toLocaleString('fr-FR')}{' '}
+                            {settings.currencySymbol}
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="text-[11px] text-slate-400 pt-1 text-center border-t border-white/[0.06]">
+                        {tier.includedPages} pages incluses • +{tier.extraPagePrice}{' '}
+                        {settings.currencySymbol}/page supp.
+                      </div>
+                    </div>
+
+                    <ul className="space-y-2.5 pt-1 text-xs text-slate-200">
+                      {tier.includedFeaturesSummary.map((line, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                      <li className="flex items-start gap-2 text-indigo-200 font-medium">
+                        <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        <span>100 % propriétaire • 0 € d’abonnement imposé</span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="pt-5 mt-6 border-t border-white/[0.08] space-y-3">
+                    <div className="flex items-center justify-between text-[11px] font-mono-tech text-slate-300">
+                      <span>Livraison estimée :</span>
+                      <span className="text-white font-semibold">{tier.deliveryWeeks}</span>
+                    </div>
+                    <Link
+                      to={`/configurateur?tier=${tier.slug}`}
+                      className={`w-full py-3.5 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
+                        tier.highlighted
+                          ? 'bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-lg shadow-indigo-600/30'
+                          : 'bg-indigo-600/20 hover:bg-indigo-600 text-white border border-indigo-400/35'
+                      }`}
+                    >
+                      <span>Profiter de cette offre</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Reassurance Conversion Footer inside #tarifs */}
+          <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3">
+              <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" />
+              <p className="text-xs sm:text-sm text-slate-300">
+                <strong className="text-white">Zéro risque :</strong> testez librement vos couleurs,
+                votre style et vos fonctionnalités dans le configurateur. Votre devis détaillé est{' '}
+                <strong className="text-emerald-300">100 % gratuit et sans engagement</strong>.
+              </p>
+            </div>
+            <Link
+              to="/configurateur"
+              className="w-full sm:w-auto shrink-0 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>Simuler mon tarif exact en 2 min</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
         </div>
       </section>
@@ -340,6 +648,7 @@ export const HomePage: React.FC = () => {
             <div className="lg:col-span-5 flex flex-col justify-between divide-y divide-white/[0.07] border border-white/10 rounded-2xl bg-[#0C0F1A] overflow-hidden">
               {servicesList.map((srv, idx) => {
                 const active = activeServiceIdx === idx;
+                const matchedTier = pricingTiers.find((t) => t.slug === srv.tierSlug) || lowestTier;
                 return (
                   <button
                     key={srv.num}
@@ -352,9 +661,14 @@ export const HomePage: React.FC = () => {
                     }`}
                   >
                     <span className="font-mono-tech text-xs text-indigo-400 pt-1">{srv.num}</span>
-                    <div className="space-y-1">
-                      <div className="font-display font-semibold text-base text-white">
-                        {srv.title}
+                    <div className="space-y-1 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-display font-semibold text-base text-white">
+                          {srv.title}
+                        </div>
+                        <span className="shrink-0 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 font-mono-tech text-[11px] font-bold text-emerald-300">
+                          Dès {matchedTier.basePrice} {settings.currencySymbol}
+                        </span>
                       </div>
                       <div className="text-xs text-slate-400">{srv.subtitle}</div>
                     </div>
@@ -364,43 +678,68 @@ export const HomePage: React.FC = () => {
             </div>
 
             <div className="lg:col-span-7 rounded-2xl border border-white/10 bg-gradient-to-br from-[#101424] to-[#0A0D17] p-7 sm:p-10 flex flex-col justify-between gap-8">
-              <div className="space-y-5">
-                <div className="inline-flex items-center gap-2 text-xs font-mono-tech text-cyan-300 bg-cyan-500/10 border border-cyan-400/20 px-3 py-1 rounded-full">
-                  <Code2 className="w-3.5 h-3.5" />
-                  <span>Pôle d’expertise {servicesList[activeServiceIdx].num}</span>
-                </div>
-                <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
-                  {servicesList[activeServiceIdx].title}
-                </h3>
-                <p className="text-slate-300 leading-relaxed text-sm sm:text-base">
-                  {servicesList[activeServiceIdx].details}
-                </p>
+              {(() => {
+                const activeSrv = servicesList[activeServiceIdx];
+                const matchedTier =
+                  pricingTiers.find((t) => t.slug === activeSrv.tierSlug) || lowestTier;
+                const mktPrice = matchedTier.marketReferencePrice || matchedTier.basePrice * 4;
+                return (
+                  <>
+                    <div className="space-y-5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-2 text-xs font-mono-tech text-cyan-300 bg-cyan-500/10 border border-cyan-400/20 px-3 py-1 rounded-full">
+                          <Code2 className="w-3.5 h-3.5" />
+                          <span>Pôle d’expertise {activeSrv.num}</span>
+                        </div>
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-xs font-mono-tech text-emerald-300">
+                          <span>Dès</span>
+                          <strong className="text-white font-bold">
+                            {matchedTier.basePrice} {settings.currencySymbol} HT
+                          </strong>
+                          <span className="line-through text-rose-300/80">
+                            {mktPrice.toLocaleString('fr-FR')} {settings.currencySymbol}
+                          </span>
+                        </div>
+                      </div>
+                      <h3 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                        {activeSrv.title}
+                      </h3>
+                      <p className="text-slate-300 leading-relaxed text-sm sm:text-base">
+                        {activeSrv.details}
+                      </p>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                  {servicesList[activeServiceIdx].highlights.map((h) => (
-                    <div
-                      key={h}
-                      className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-2"
-                    >
-                      <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <span>{h}</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                        {activeSrv.highlights.map((h) => (
+                          <div
+                            key={h}
+                            className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-2"
+                          >
+                            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                            <span>{h}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              </div>
 
-              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
-                <span className="text-xs text-slate-400">
-                  Pré-configurer automatiquement ce type de site dans l’éditeur :
-                </span>
-                <Link
-                  to={`/configurateur?type=${servicesList[activeServiceIdx].presetType}`}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                >
-                  <span>Lancer avec cette base</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
+                    <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+                      <span className="text-xs text-slate-300">
+                        Configurez ce type de site en direct dès{' '}
+                        <strong className="text-emerald-300">
+                          {matchedTier.basePrice} {settings.currencySymbol} HT
+                        </strong>{' '}
+                        :
+                      </span>
+                      <Link
+                        to={`/configurateur?type=${activeSrv.presetType}`}
+                        className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                      >
+                        <span>Personnaliser & voir mon tarif</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </Link>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -544,102 +883,6 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* 6. TARIFICATION TRANSPARENTE */}
-      <section id="tarifs" className="py-20 sm:py-28 border-b border-white/[0.07]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-          <div className="max-w-3xl space-y-3">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-xs font-mono-tech font-semibold text-emerald-300">
-              <span>TARIFS DIRECT STUDIO • -75 % SOUS LES PRIX DU MARCHÉ</span>
-            </div>
-            <h2 className="font-display text-3xl sm:text-4xl font-bold text-white">
-              La qualité d’une grande agence, 75 % moins cher que le marché.
-            </h2>
-            <p className="text-sm text-slate-400 leading-relaxed">{settings.pricingDisclaimer}</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 items-stretch">
-            {pricingTiers.map((tier) => (
-              <div
-                key={tier.slug}
-                className={`rounded-2xl p-6 sm:p-7 flex flex-col justify-between border transition-all ${
-                  tier.highlighted
-                    ? 'bg-gradient-to-b from-indigo-950/50 to-[#0C0F1C] border-indigo-400/50 shadow-xl shadow-indigo-950/30'
-                    : 'bg-[#0B0E18] border-white/10'
-                }`}
-              >
-                <div className="space-y-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-xl font-bold text-white">{tier.name}</h3>
-                    {tier.highlighted && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-indigo-500 text-white">
-                        Recommandé
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-xs text-slate-400 min-h-[36px]">{tier.description}</p>
-
-                  <div className="pt-2 border-t border-white/[0.08]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] uppercase tracking-wider text-slate-400">
-                        {tier.isCustomQuote ? 'Base estimative dès' : 'Notre tarif dès'}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono-tech font-bold bg-emerald-500/15 border border-emerald-400/30 text-emerald-300">
-                        -75 % vs marché
-                      </span>
-                    </div>
-                    {tier.marketReferencePrice && tier.marketReferencePrice > tier.basePrice && (
-                      <div className="text-xs text-slate-500 mt-1">
-                        Prix moyen marché :{' '}
-                        <span className="line-through font-mono-tech text-slate-400">
-                          {tier.marketReferencePrice.toLocaleString('fr-FR')} {settings.currencySymbol} HT
-                        </span>
-                      </div>
-                    )}
-                    <div className="mt-0.5 flex items-baseline gap-1.5">
-                      <span className="font-mono-tech text-3xl font-bold text-white">
-                        {tier.basePrice.toLocaleString('fr-FR')} {settings.currencySymbol}
-                      </span>
-                      <span className="text-xs text-slate-400">HT</span>
-                    </div>
-                    <div className="text-[11px] text-slate-400 mt-1">
-                      {tier.includedPages} pages incluses • +{tier.extraPagePrice}{' '}
-                      {settings.currencySymbol}/page supp.
-                    </div>
-                  </div>
-
-                  <ul className="space-y-2.5 pt-2 text-xs text-slate-300">
-                    {tier.includedFeaturesSummary.map((line, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <Check className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
-                        <span>{line}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="pt-6 mt-6 border-t border-white/[0.08] space-y-3">
-                  <div className="text-[11px] font-mono-tech text-slate-400">
-                    Délai indicatif : {tier.deliveryWeeks}
-                  </div>
-                  <Link
-                    to={`/configurateur?tier=${tier.slug}`}
-                    className={`w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
-                      tier.highlighted
-                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                        : 'bg-white/[0.06] hover:bg-white/[0.12] text-white border border-white/10'
-                    }`}
-                  >
-                    <span>Configurer sur cette base</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* 7. FAQ */}
       <section id="faq" className="py-20 sm:py-28 bg-[#090B13] border-b border-white/[0.07]">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
@@ -687,28 +930,34 @@ export const HomePage: React.FC = () => {
       {/* FINAL CALL TO ACTION BANNER */}
       <section className="py-20 sm:py-24">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl border border-indigo-400/25 bg-gradient-to-br from-indigo-950/60 via-[#0D1120] to-[#080B14] p-8 sm:p-12 lg:p-14 text-center space-y-6 relative overflow-hidden">
+          <div className="rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-emerald-950/40 via-indigo-950/60 to-[#080B14] p-8 sm:p-12 lg:p-14 text-center space-y-6 relative overflow-hidden">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-xs font-mono-tech font-bold text-emerald-300">
+              <span>DÈS {lowestTier.basePrice} {settings.currencySymbol} HT • JUSQU’À -{maxDiscountPercent} % SOUS LES TARIFS AGENCE</span>
+            </div>
             <h2 className="font-display text-3xl sm:text-4xl font-bold text-white max-w-2xl mx-auto leading-tight">
-              Prêt à donner vie à votre futur site Internet ?
+              Créez votre site professionnel aujourd’hui, sans payer le prix fort.
             </h2>
             <p className="text-slate-300 max-w-xl mx-auto text-sm sm:text-base">
-              Ouvrez notre configurateur interactif, testez librement les styles, couleurs et
-              fonctionnalités en direct, puis demandez votre devis personnalisé sans engagement.
+              Testez gratuitement les styles, couleurs et fonctionnalités en direct sur notre
+              configurateur, puis recevez votre devis officiel immédiat — zéro engagement et zéro abonnement caché.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-2">
               <Link
                 to="/configurateur"
-                className="w-full sm:w-auto px-8 py-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm sm:text-base shadow-xl shadow-indigo-600/30 inline-flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-semibold text-sm sm:text-base shadow-xl shadow-indigo-600/30 inline-flex items-center justify-center gap-2"
               >
                 <Sparkles className="w-5 h-5" />
-                <span>Lancer le configurateur maintenant</span>
+                <span>Créer mon site dès {lowestTier.basePrice} {settings.currencySymbol}</span>
               </Link>
-              <Link
-                to="/espace-client"
-                className="w-full sm:w-auto px-6 py-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-slate-200 font-medium text-sm sm:text-base inline-flex items-center justify-center"
+              <button
+                type="button"
+                onClick={() =>
+                  document.getElementById('tarifs')?.scrollIntoView({ behavior: 'smooth' })
+                }
+                className="w-full sm:w-auto px-6 py-4 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-100 font-medium text-sm sm:text-base inline-flex items-center justify-center cursor-pointer"
               >
-                Accéder à mon espace client
-              </Link>
+                Revoir nos offres (-{maxDiscountPercent} %)
+              </button>
             </div>
           </div>
         </div>

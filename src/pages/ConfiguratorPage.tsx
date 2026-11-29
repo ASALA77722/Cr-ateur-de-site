@@ -690,6 +690,35 @@ export const ConfiguratorPage: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Mobile / iPhone Live Price & Savings Strip */}
+        <button
+          type="button"
+          onClick={() => setStep(7)}
+          className="lg:hidden w-full border-t border-emerald-400/20 bg-gradient-to-r from-emerald-950/55 via-[#0B1220] to-indigo-950/50 px-3.5 py-2 flex items-center justify-between gap-2 text-left"
+        >
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <span className="text-[11px] text-slate-300 font-medium">Votre tarif :</span>
+            <span className="font-mono-tech text-sm font-bold text-white">
+              {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+              {catalog.settings.currencySymbol} HT
+            </span>
+            <span className="text-[11px] font-mono-tech line-through text-rose-300/80">
+              {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
+              {catalog.settings.currencySymbol}
+            </span>
+          </div>
+          <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-mono-tech font-bold text-emerald-300">
+            -{priceBreakdown.estimatedSavings.toLocaleString('fr-FR')}{' '}
+            {catalog.settings.currencySymbol} (-
+            {priceBreakdown.marketEquivalentTotal > priceBreakdown.estimatedTotal
+              ? Math.round(
+                  (1 - priceBreakdown.estimatedTotal / priceBreakdown.marketEquivalentTotal) * 100
+                )
+              : 75}{' '}
+            %)
+          </span>
+        </button>
       </div>
 
       {/* Main Split Workspace */}
@@ -709,7 +738,7 @@ export const ConfiguratorPage: React.FC = () => {
                       Quel type de site souhaitez-vous créer ?
                     </h1>
                     <p className="text-sm text-slate-400 mt-1">
-                      Sélectionnez la nature de votre projet pour adapter l’architecture et l’aperçu.
+                      Sélectionnez la nature de votre projet pour adapter l’architecture et calculer votre tarif direct studio (-75 % vs agence).
                     </p>
                   </div>
 
@@ -727,6 +756,12 @@ export const ConfiguratorPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {SITE_TYPES.map((t) => {
                     const selected = config.siteType === t.id;
+                    const tierInfo =
+                      catalog.pricingTiers.find((pt) => pt.slug === t.recommendedTier) ||
+                      catalog.pricingTiers[0];
+                    const mktPrice = tierInfo
+                      ? tierInfo.marketReferencePrice || tierInfo.basePrice * 4
+                      : 0;
                     return (
                       <button
                         key={t.id}
@@ -753,9 +788,22 @@ export const ConfiguratorPage: React.FC = () => {
                           <p className="text-xs text-slate-400 leading-relaxed">{t.description}</p>
                         </div>
 
-                        <div className="pt-2 border-t border-white/[0.07] flex items-center justify-between text-[11px] text-slate-400 font-mono-tech">
-                          <span>{t.defaultPages.length} pages types</span>
-                          <span className="capitalize">Socle {t.recommendedTier}</span>
+                        <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[11px] font-mono-tech">
+                          {tierInfo ? (
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-emerald-300 font-bold text-xs">
+                                Dès {tierInfo.basePrice} {catalog.settings.currencySymbol}
+                              </span>
+                              <span className="line-through text-slate-500">
+                                {mktPrice.toLocaleString('fr-FR')} {catalog.settings.currencySymbol}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">{t.defaultPages.length} pages</span>
+                          )}
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold text-[10px]">
+                            -75 %
+                          </span>
                         </div>
                       </button>
                     );
@@ -2225,12 +2273,16 @@ export const ConfiguratorPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobilePreviewOpen(true)}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-white/[0.07] border border-indigo-400/35 text-xs font-semibold text-white flex items-center justify-center gap-2"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-white/[0.07] border border-indigo-400/35 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
           >
             <Eye className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span>Aperçu live</span>
-            <span className="font-mono-tech text-indigo-300">
+            <span>Aperçu</span>
+            <span className="font-mono-tech text-emerald-300 font-bold">
               • {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+              {catalog.settings.currencySymbol}
+            </span>
+            <span className="font-mono-tech text-[10px] line-through text-slate-400">
+              {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
               {catalog.settings.currencySymbol}
             </span>
           </button>
