@@ -21,8 +21,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { usePlatform } from '../context/PlatformContext';
-import { createDefaultConfiguration, buildPagesFromTypes, SITE_TYPES } from '../../shared/defaults';
-import type { DesignStyleId, ShowcaseProject } from '../../shared/types';
+import {
+  applyBusinessPresetToConfig,
+  buildPagesFromTypes,
+  createDefaultConfiguration,
+  QUICK_BUSINESS_PRESETS,
+  SITE_TYPES,
+} from '../../shared/defaults';
+import type { DesignStyleId, QuickBusinessPreset, ShowcaseProject } from '../../shared/types';
 import { LiveSitePreview } from '../components/preview/LiveSitePreview';
 
 const DRAFT_STORAGE_KEY = 'av_configurator_draft_v1';
@@ -37,6 +43,16 @@ export const HomePage: React.FC = () => {
   const [heroStyle, setHeroStyle] = useState<DesignStyleId>('futuriste');
   const [openFaqId, setOpenFaqId] = useState<number | null>(faqs[0]?.id ?? 1);
   const [activeServiceIdx, setActiveServiceIdx] = useState<number>(0);
+
+  // Interactive ROI Simulator State
+  const [avgClientValue, setAvgClientValue] = useState<number>(120);
+  const [monthlyNewClients, setMonthlyNewClients] = useState<number>(5);
+
+  const launchBusinessPreset = (preset: QuickBusinessPreset) => {
+    const cfg = applyBusinessPresetToConfig(preset, designs);
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(cfg));
+    navigate('/configurateur');
+  };
 
   useEffect(() => {
     if (location.hash) {
@@ -325,6 +341,52 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* 1B. DÉMARRAGE EXPRESS PAR MÉTIER (ZÉRO PAGE BLANCHE, 1 CLIC) */}
+      <section className="py-12 sm:py-16 bg-[#070A12] border-b border-white/[0.07]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <span className="text-xs font-mono-tech uppercase tracking-widest text-cyan-400">
+                Facilité maximale • Pré-configuré en 1 clic
+              </span>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                Quel est votre métier ? Cliquez, votre site est déjà prêt à personnaliser.
+              </h2>
+            </div>
+            <p className="text-xs sm:text-sm text-slate-400 max-w-md">
+              Couleurs, pages, boutons et fonctionnalités adaptés à votre secteur sont sélectionnés
+              automatiquement pour vous faire gagner du temps.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {QUICK_BUSINESS_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => launchBusinessPreset(preset)}
+                className="group p-3.5 sm:p-4 rounded-2xl bg-[#0C101C] hover:bg-indigo-600/15 border border-white/10 hover:border-indigo-400/50 text-left transition-all cursor-pointer flex flex-col justify-between gap-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xl" aria-hidden="true">
+                    {preset.emoji}
+                  </span>
+                  <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-indigo-300 transition-colors" />
+                </div>
+                <div>
+                  <div className="font-display font-bold text-xs sm:text-sm text-white group-hover:text-indigo-200">
+                    {preset.label}
+                  </div>
+                  <div className="text-[11px] text-slate-400 line-clamp-2 mt-0.5 leading-snug">
+                    {preset.shortDesc}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* 2. NOS TARIFS IMBATTABLES & COMPARATIF MARCHÉ (PLACÉ EN HAUT POUR CONVERTIR IMMÉDIATEMENT) */}
       <section id="tarifs" className="py-16 sm:py-24 bg-[#090C16] border-b border-white/[0.07] relative">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
@@ -528,23 +590,128 @@ export const HomePage: React.FC = () => {
             })}
           </div>
 
-          {/* Reassurance Conversion Footer inside #tarifs */}
-          <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3">
-              <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" />
-              <p className="text-xs sm:text-sm text-slate-300">
-                <strong className="text-white">Zéro risque :</strong> testez librement vos couleurs,
-                votre style et vos fonctionnalités dans le configurateur. Votre devis détaillé est{' '}
-                <strong className="text-emerald-300">100 % gratuit et sans engagement</strong>.
+          {/* Interactive ROI & Payback Calculator ("Donne envie d'acheter") */}
+          {(() => {
+            const clientsToPayOff = Math.max(1, Math.ceil(lowestTier.basePrice / avgClientValue));
+            const yearlyRevenue = avgClientValue * monthlyNewClients * 12;
+            return (
+              <div className="rounded-2xl border border-indigo-400/30 bg-gradient-to-br from-[#0E1528] via-[#0B101E] to-emerald-950/30 p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-7 space-y-5">
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-mono-tech uppercase tracking-wider text-emerald-300 font-bold">
+                      Simulateur de rentabilité immédiate
+                    </span>
+                    <h3 className="font-display text-xl sm:text-2xl font-bold text-white">
+                      En combien de clients votre site est-il 100 % remboursé ?
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-300">
+                      Un site professionnel travaille pour vous 24h/24 sur Google et mobile, sans jamais prendre de congés ni vous facturer d’abonnement mensuel.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div className="p-4 rounded-xl bg-[#070A12] border border-white/10 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-300">Panier / client moyen :</span>
+                        <strong className="font-mono-tech text-base text-white">
+                          {avgClientValue} {settings.currencySymbol}
+                        </strong>
+                      </div>
+                      <input
+                        type="range"
+                        min={25}
+                        max={600}
+                        step={5}
+                        value={avgClientValue}
+                        onChange={(e) => setAvgClientValue(Number(e.target.value))}
+                        className="w-full accent-emerald-400 cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[10px] text-slate-500 font-mono-tech">
+                        <span>25 €</span>
+                        <span>300 €</span>
+                        <span>600 €+</span>
+                      </div>
+                    </div>
+
+                    <div className="p-4 rounded-xl bg-[#070A12] border border-white/10 space-y-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-slate-300">Nouveaux clients / mois :</span>
+                        <strong className="font-mono-tech text-base text-white">
+                          +{monthlyNewClients} clients
+                        </strong>
+                      </div>
+                      <input
+                        type="range"
+                        min={1}
+                        max={25}
+                        step={1}
+                        value={monthlyNewClients}
+                        onChange={(e) => setMonthlyNewClients(Number(e.target.value))}
+                        className="w-full accent-indigo-400 cursor-pointer"
+                      />
+                      <div className="flex justify-between text-[10px] text-slate-500 font-mono-tech">
+                        <span>1 / mois</span>
+                        <span>10 / mois</span>
+                        <span>25 / mois</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 rounded-2xl bg-[#070A13] border border-emerald-400/35 p-5 sm:p-6 space-y-4 text-center">
+                  <div>
+                    <div className="text-xs text-slate-400">
+                      Votre site dès {lowestTier.basePrice} {settings.currencySymbol} est remboursé en seulement
+                    </div>
+                    <div className="font-mono-tech text-3xl sm:text-4xl font-bold text-emerald-400 mt-1">
+                      {clientsToPayOff} {clientsToPayOff === 1 ? 'seul client' : 'clients'} !
+                    </div>
+                  </div>
+                  <div className="pt-3 border-t border-white/10">
+                    <div className="text-xs text-slate-400">Potentiel généré sur 12 mois :</div>
+                    <div className="font-mono-tech text-2xl font-bold text-white mt-0.5">
+                      +{yearlyRevenue.toLocaleString('fr-FR')} {settings.currencySymbol}{' '}
+                      <span className="text-xs font-normal text-slate-400">/ an</span>
+                    </div>
+                  </div>
+                  <Link
+                    to="/configurateur"
+                    className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <span>Lancer mon site & capter ces clients</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Triple Garantie Sérénité */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-1.5">
+              <div className="text-xs font-mono-tech text-emerald-300 font-bold uppercase">
+                ✓ Garantie 1 • Zéro abonnement caché
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Vous payez la création une seule fois. Aucun loyer mensuel obligatoire : le site vous appartient à 100 %.
               </p>
             </div>
-            <Link
-              to="/configurateur"
-              className="w-full sm:w-auto shrink-0 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <span>Simuler mon tarif exact en 2 min</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-1.5">
+              <div className="text-xs font-mono-tech text-cyan-300 font-bold uppercase">
+                ✓ Garantie 2 • Clé en main sans effort
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Pas d’idée de texte ni de photos ? On peut tout rédiger et illustrer pour vous. Vous n’avez aucune compétence technique à avoir.
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-5 space-y-1.5">
+              <div className="text-xs font-mono-tech text-indigo-300 font-bold uppercase">
+                ✓ Garantie 3 • Devis & Aperçu 100 % gratuits
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Configurez toutes vos options librement : vous recevez votre chiffrage précis sans carte bancaire et sans aucun engagement.
+              </p>
+            </div>
           </div>
         </div>
       </section>

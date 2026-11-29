@@ -41,15 +41,24 @@ export type PageTypeId =
   | 'accueil'
   | 'a-propos'
   | 'services'
+  | 'tarifs'
+  | 'equipe'
   | 'realisations'
   | 'galerie'
   | 'boutique'
+  | 'carte-menu'
+  | 'devis'
   | 'contact'
   | 'faq'
   | 'avis'
   | 'blog'
   | 'reservation'
   | 'custom';
+
+export type HeroLayoutStyle = 'split' | 'centered' | 'immersive' | 'minimal';
+export type CardVisualStyle = 'glass' | 'bordered' | 'elevated' | 'flat';
+export type AnimationIntensity = 'none' | 'subtle' | 'dynamic' | 'showcase';
+export type ThemeTone = 'dark' | 'light' | 'mixed';
 
 export interface SitePageItem {
   id: string;
@@ -72,6 +81,11 @@ export interface GraphicCustomization {
   borderRadius: number; // 0 to 32 px
   spacing: SpacingPreset;
   menuStyle: MenuStyle;
+  heroLayout?: HeroLayoutStyle;
+  cardStyle?: CardVisualStyle;
+  animationLevel?: AnimationIntensity;
+  themeTone?: ThemeTone;
+  promoBannerText?: string;
 }
 
 export interface UploadedDocument {
@@ -88,8 +102,20 @@ export interface UploadedDocument {
 export interface CompanyIdentity {
   companyName: string;
   sector: string;
+  cityZone?: string;
   tagline: string;
   description: string;
+  mainGoal?: string;
+  primaryCtaText?: string;
+  toneOfVoice?: string;
+  keyServices?: string;
+  trustBadges?: string[];
+  openingHours?: string;
+  whatsapp?: string;
+  domainName?: string;
+  domainStatus?: 'need_new' | 'already_have' | 'unsure';
+  contentReadiness?: 'have_all' | 'need_help_texts' | 'need_all_turnkey';
+  referenceUrls?: string;
   logoUrl: string;
   contactName: string;
   address: string;
@@ -101,9 +127,35 @@ export interface CompanyIdentity {
     facebook: string;
     x: string;
     youtube: string;
+    tiktok?: string;
+    googleMapsUrl?: string;
   };
   customNotes: string;
   documents: UploadedDocument[];
+}
+
+export interface QuickBusinessPreset {
+  id: string;
+  label: string;
+  emoji: string;
+  shortDesc: string;
+  siteType: SiteTypeId;
+  designStyle: DesignStyleId;
+  sector: string;
+  sampleTagline: string;
+  primaryCtaText: string;
+  mainGoal: string;
+  promoBannerText: string;
+  trustBadges: string[];
+  pages: PageTypeId[];
+  features: string[];
+  colors?: {
+    primary: string;
+    secondary: string;
+    background: string;
+    button: string;
+    text: string;
+  };
 }
 
 export interface SiteConfigurationData {
