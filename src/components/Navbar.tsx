@@ -14,12 +14,16 @@ import { BrandMark } from './BrandMark';
 import { usePlatform } from '../context/PlatformContext';
 
 export const Navbar: React.FC = () => {
-  const { user, logout } = usePlatform();
+  const { user, logout, catalog } = usePlatform();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const isConfigurator = location.pathname.startsWith('/configurateur');
+  const lowestPrice = React.useMemo(() => {
+    if (!catalog.pricingTiers.length) return 290;
+    return Math.min(...catalog.pricingTiers.map((t) => t.basePrice));
+  }, [catalog.pricingTiers]);
 
   const handleSectionLink = (sectionId: string) => {
     setMobileOpen(false);
@@ -44,6 +48,16 @@ export const Navbar: React.FC = () => {
         <nav className="hidden lg:flex items-center gap-1" aria-label="Navigation principale">
           <button
             type="button"
+            onClick={() => handleSectionLink('tarifs')}
+            className="px-3.5 py-2 rounded-lg text-sm font-semibold text-emerald-300 hover:text-white bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-400/25 transition-colors cursor-pointer flex items-center gap-2"
+          >
+            <span>Tarifs</span>
+            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono-tech font-bold bg-emerald-400/20 text-emerald-200">
+              -75 %
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => handleSectionLink('avantages')}
             className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
           >
@@ -62,13 +76,6 @@ export const Navbar: React.FC = () => {
             className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
           >
             Réalisations
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSectionLink('tarifs')}
-            className="px-3.5 py-2 rounded-lg text-sm text-slate-300 hover:text-white hover:bg-white/[0.04] transition-colors cursor-pointer"
-          >
-            Tarifs
           </button>
           <button
             type="button"
@@ -140,7 +147,16 @@ export const Navbar: React.FC = () => {
         </div>
 
         {/* Mobile / iPhone Controls */}
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex items-center gap-1.5 md:hidden">
+          {!isConfigurator && (
+            <button
+              type="button"
+              onClick={() => handleSectionLink('tarifs')}
+              className="px-2.5 py-2 rounded-lg text-[11px] font-mono-tech font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30"
+            >
+              Dès {lowestPrice} {catalog.settings.currencySymbol}
+            </button>
+          )}
           {!isConfigurator && (
             <Link
               to="/configurateur"
@@ -173,7 +189,7 @@ export const Navbar: React.FC = () => {
             >
               <span className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4" />
-                Créer mon site sur mesure
+                Créer mon site (dès {lowestPrice} {catalog.settings.currencySymbol})
               </span>
               <ArrowUpRight className="w-4 h-4" />
             </Link>
@@ -182,7 +198,7 @@ export const Navbar: React.FC = () => {
               <Link
                 to="/espace-client"
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm text-white"
+                className={`${user.role === 'admin' ? '' : 'col-span-2'} flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm text-white`}
               >
                 <User className="w-4 h-4 text-indigo-400 shrink-0" />
                 <span className="truncate">Mon espace</span>
@@ -191,24 +207,34 @@ export const Navbar: React.FC = () => {
               <Link
                 to="/connexion"
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm text-white"
+                className="col-span-2 flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.05] border border-white/10 text-sm text-white"
               >
                 <User className="w-4 h-4 text-indigo-400" />
-                <span>Connexion</span>
+                <span>Connexion / Espace client</span>
               </Link>
             )}
 
-            <Link
-              to="/admin"
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-sm text-slate-200"
-            >
-              <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Admin</span>
-            </Link>
+            {user?.role === 'admin' && (
+              <Link
+                to="/admin"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-sm text-slate-200"
+              >
+                <ShieldCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>Admin</span>
+              </Link>
+            )}
           </div>
 
           <div className="border-t border-white/10 pt-2 flex flex-col">
+            <button
+              type="button"
+              onClick={() => handleSectionLink('tarifs')}
+              className="text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-400/20 mb-1 flex items-center justify-between"
+            >
+              <span>Nos Tarifs & Offres</span>
+              <span className="text-xs font-mono-tech font-bold">-75 % vs marché</span>
+            </button>
             <button
               type="button"
               onClick={() => handleSectionLink('avantages')}
@@ -236,13 +262,6 @@ export const Navbar: React.FC = () => {
               className="text-left px-3 py-2.5 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white"
             >
               Étapes de commande
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSectionLink('tarifs')}
-              className="text-left px-3 py-2.5 rounded-lg text-sm text-slate-300 hover:bg-white/5 hover:text-white"
-            >
-              Tarifs & formules
             </button>
             <button
               type="button"
