@@ -1,42 +1,47 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  Briefcase,
   Building2,
+  Car,
   Check,
   CheckCircle2,
+  ChevronDown,
+  Clock,
+  Edit3,
   Eye,
   FileText,
-  FileUp,
+  Globe,
   GripVertical,
-  Image as ImageIcon,
+  Hammer,
+  Home,
   Layers,
   LayoutTemplate,
   Loader2,
   Palette,
   Plus,
+  Printer,
   RotateCcw,
   Save,
+  Scissors,
   Send,
+  ShoppingBag,
   Sliders,
   Sparkles,
   Trash2,
   Upload,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import {
-  applyBusinessPresetToConfig,
   buildPagesFromTypes,
   createDefaultConfiguration,
-  QUICK_BUSINESS_PRESETS,
   SITE_TYPES,
   STANDARD_PAGE_TYPES,
-  SUGGESTED_CTAS,
-  SUGGESTED_GOALS,
-  SUGGESTED_TRUST_BADGES,
 } from '../../shared/defaults';
 import { calculatePriceBreakdown } from '../../shared/pricing';
 import type {
@@ -44,19 +49,18 @@ import type {
   ButtonShape,
   CardVisualStyle,
   DesignStyleId,
+  DesignTemplate,
   FontFamilyId,
   FontSizePreset,
   HeroLayoutStyle,
   MenuStyle,
   PageTypeId,
-  QuickBusinessPreset,
   QuoteRecord,
   SavedConfiguration,
   SiteConfigurationData,
   SitePageItem,
   SiteTypeId,
   SpacingPreset,
-  ThemeTone,
   UserProfile,
 } from '../../shared/types';
 import { LiveSitePreview, PreviewViewport } from '../components/preview/LiveSitePreview';
@@ -65,52 +69,277 @@ import { usePlatform } from '../context/PlatformContext';
 import { apiRequest, uploadFiles } from '../lib/api';
 
 const DRAFT_STORAGE_KEY = 'av_configurator_draft_v1';
+const CATEGORY_STORAGE_KEY = 'av_configurator_category_v2';
 
 const STEPS = [
-  { num: 1, label: 'Type de site', short: 'Type', icon: Layers },
+  { num: 1, label: 'Type de site', short: 'Activité', icon: Layers },
   { num: 2, label: 'Choix du design', short: 'Design', icon: LayoutTemplate },
-  { num: 3, label: 'Personnalisation', short: 'Graphisme', icon: Palette },
-  { num: 4, label: 'Structure & Pages', short: 'Pages', icon: GripVertical },
-  { num: 5, label: 'Fonctionnalités', short: 'Modules', icon: Sliders },
-  { num: 6, label: 'Identité entreprise', short: 'Entreprise', icon: Building2 },
+  { num: 3, label: 'Personnalisation graphique', short: 'Style', icon: Palette },
+  { num: 4, label: 'Pages & Structure', short: 'Pages', icon: GripVertical },
+  { num: 5, label: 'Fonctionnalités', short: 'Options', icon: Sliders },
+  { num: 6, label: 'Votre entreprise', short: 'Infos', icon: Building2 },
   { num: 7, label: 'Récapitulatif & Devis', short: 'Devis', icon: FileText },
 ];
 
-const FONT_OPTIONS: { id: FontFamilyId; label: string; styleNote: string }[] = [
-  { id: 'Inter', label: 'Inter', styleNote: 'Néo-grotesque ultra-lisible' },
-  { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans', styleNote: 'Géométrique contemporaine' },
-  { id: 'Space Grotesk', label: 'Space Grotesk', styleNote: 'Tech & avant-gardiste' },
-  { id: 'Syne', label: 'Syne', styleNote: 'Direction artistique audacieuse' },
-  { id: 'Playfair Display', label: 'Playfair Display', styleNote: 'Sérif éditorial prestigieux' },
-  { id: 'Cormorant Garamond', label: 'Cormorant Garamond', styleNote: 'Haute couture & maison de luxe' },
-  { id: 'DM Sans', label: 'DM Sans', styleNote: 'Clarté corporate & institutionnelle' },
-  { id: 'JetBrains Mono', label: 'JetBrains Mono', styleNote: 'Ingénierie & précision industrielle' },
+interface BusinessCategoryCard {
+  id: string;
+  title: string;
+  description: string;
+  uses: string[];
+  previewSummary: string;
+  siteType: SiteTypeId;
+  suggestedDesign: DesignStyleId;
+  defaultSector: string;
+  sampleTagline: string;
+  defaultPages: PageTypeId[];
+  recommendedFeatureSlugs: string[];
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+const BUSINESS_CATEGORIES: BusinessCategoryCard[] = [
+  {
+    id: 'artisan-btp',
+    title: 'Artisan et BTP',
+    description:
+      'Présentez votre savoir-faire, vos chantiers réalisés et recevez des demandes de devis claires dans votre secteur.',
+    uses: ['Plomberie & électricité', 'Rénovation & maçonnerie', 'Menuiserie & paysage'],
+    previewSummary: 'Accueil métier, prestations, réalisations et contact direct',
+    siteType: 'vitrine',
+    suggestedDesign: 'industriel',
+    defaultSector: 'Artisanat & BTP',
+    sampleTagline: 'Un savoir-faire exigeant pour vos travaux et rénovations.',
+    defaultPages: ['accueil', 'services', 'realisations', 'contact'],
+    recommendedFeatureSlugs: ['before-after', 'quote-calculator', 'whatsapp-button', 'google-reviews'],
+    icon: Hammer,
+  },
+  {
+    id: 'restaurant',
+    title: 'Restaurant et restauration',
+    description:
+      'Mettez en valeur votre cuisine, affichez votre carte lisiblement sur téléphone et facilitez les réservations.',
+    uses: ['Restaurant & brasserie', 'Boulangerie & traiteur', 'Pizzeria & restauration rapide'],
+    previewSummary: 'Carte & menus, galerie culinaire, horaires, accès et réservation',
+    siteType: 'restaurant',
+    suggestedDesign: 'elegant',
+    defaultSector: 'Restaurant & Restauration',
+    sampleTagline: 'Cuisine de saison, produits frais et accueil chaleureux.',
+    defaultPages: ['accueil', 'carte-menu', 'galerie', 'reservation', 'avis', 'contact'],
+    recommendedFeatureSlugs: ['booking', 'qr-menu', 'photo-gallery', 'interactive-map'],
+    icon: UtensilsCrossed,
+  },
+  {
+    id: 'beaute-coiffure',
+    title: 'Beauté et coiffure',
+    description:
+      'Valorisez l’atmosphère de votre salon, présentez vos prestations tarifées et vos prises de rendez-vous.',
+    uses: ['Salon de coiffure & barbier', 'Institut esthétique & spa', 'Onglerie & bien-être'],
+    previewSummary: 'Forfaits & tarifs, galerie réalisations, avis et rendez-vous',
+    siteType: 'professionnel',
+    suggestedDesign: 'luxe',
+    defaultSector: 'Beauté, Coiffure & Bien-être',
+    sampleTagline: 'Un espace dédié à votre style, votre soin et votre détente.',
+    defaultPages: ['accueil', 'tarifs', 'galerie', 'reservation', 'avis', 'contact'],
+    recommendedFeatureSlugs: ['appointments', 'before-after', 'instagram-feed', 'photo-gallery'],
+    icon: Scissors,
+  },
+  {
+    id: 'boutique',
+    title: 'Boutique en ligne',
+    description:
+      'Exposez vos collections, détaillez vos fiches produits et proposez un parcours de commande fluide 24h/24.',
+    uses: ['Prêt-à-porter & accessoires', 'Créations artisanales', 'Épicerie fine & cosmétiques'],
+    previewSummary: 'Catalogue produits, panier, réassurance, FAQ et contact',
+    siteType: 'boutique',
+    suggestedDesign: 'ecommerce',
+    defaultSector: 'Commerce & Boutique en ligne',
+    sampleTagline: 'Découvrez notre sélection de produits conçus avec exigence.',
+    defaultPages: ['accueil', 'boutique', 'a-propos', 'avis', 'faq', 'contact'],
+    recommendedFeatureSlugs: ['shop', 'cart', 'online-payment', 'product-management'],
+    icon: ShoppingBag,
+  },
+  {
+    id: 'auto-garage',
+    title: 'Automobile et garage',
+    description:
+      'Présentez vos prestations mécaniques, carrosserie, esthétique auto ou véhicules disponibles avec contact rapide.',
+    uses: ['Garage & entretien', 'Carrosserie & detailing', 'Achat-revente & mobilité'],
+    previewSummary: 'Prestations atelier, réalisations, tarifs indicatifs et contact',
+    siteType: 'vitrine',
+    suggestedDesign: 'moderne',
+    defaultSector: 'Automobile & Garage',
+    sampleTagline: 'Entretien, préparation et accompagnement automobile de confiance.',
+    defaultPages: ['accueil', 'services', 'realisations', 'contact'],
+    recommendedFeatureSlugs: ['before-after', 'whatsapp-button', 'photo-gallery', 'interactive-map'],
+    icon: Car,
+  },
+  {
+    id: 'immobilier',
+    title: 'Immobilier',
+    description:
+      'Mettez en scène vos biens à la vente ou à la location et captez des demandes d’estimation qualifiées.',
+    uses: ['Agence immobilière', 'Mandataire indépendant', 'Conciergerie & location saisonnière'],
+    previewSummary: 'Sélection de biens, services d’estimation, avis et prise de contact',
+    siteType: 'immobilier',
+    suggestedDesign: 'elegant',
+    defaultSector: 'Immobilier & Patrimoine',
+    sampleTagline: 'Accompagnement rigoureux pour vendre, louer ou estimer votre bien.',
+    defaultPages: ['accueil', 'realisations', 'services', 'avis', 'a-propos', 'contact'],
+    recommendedFeatureSlugs: ['search-bar', 'photo-gallery', 'appointments', 'interactive-map'],
+    icon: Home,
+  },
+  {
+    id: 'cabinet-independant',
+    title: 'Cabinet et indépendant',
+    description:
+      'Affirmez votre crédibilité, détaillez vos domaines d’intervention et facilitez la prise de rendez-vous.',
+    uses: ['Avocat, expert-comptable, notaire', 'Consultant & formateur', 'Praticien & coach'],
+    previewSummary: 'Expertises, présentation du cabinet, FAQ et prise de contact',
+    siteType: 'professionnel',
+    suggestedDesign: 'corporate',
+    defaultSector: 'Conseil, Cabinet & Indépendant',
+    sampleTagline: 'Une expertise dédiée et un accompagnement sur mesure.',
+    defaultPages: ['accueil', 'services', 'a-propos', 'faq', 'avis', 'contact'],
+    recommendedFeatureSlugs: ['appointments', 'blog-engine', 'google-reviews', 'ai-copywriting'],
+    icon: Briefcase,
+  },
+  {
+    id: 'autres-activites',
+    title: 'Autres activités',
+    description:
+      'Entreprise industrielle, portfolio créatif, événementiel, association ou plateforme entièrement sur mesure.',
+    uses: ['PME & industrie', 'Photographe, studio & événementiel', 'Projet web spécifique'],
+    previewSummary: 'Architecture adaptable selon votre secteur et vos objectifs',
+    siteType: 'vitrine',
+    suggestedDesign: 'minimaliste',
+    defaultSector: '',
+    sampleTagline: 'Une présence digitale conçue sur mesure pour votre organisation.',
+    defaultPages: ['accueil', 'a-propos', 'services', 'contact'],
+    recommendedFeatureSlugs: ['photo-gallery', 'animations', 'multilingual', 'client-portal'],
+    icon: Sparkles,
+  },
+];
+
+const DESIGN_ADVANTAGES: Record<string, string[]> = {
+  minimaliste: [
+    'Lecture immédiate grâce aux grands espaces respirants',
+    'Mise en valeur forte des textes et des visuels',
+    'Idéal pour l’architecture, le design et le conseil',
+  ],
+  moderne: [
+    'Structure Bento équilibrée et très actuelle',
+    'Excellente lisibilité sur smartphone comme sur grand écran',
+    'Polyvalent pour PME, services et technologies',
+  ],
+  luxe: [
+    'Atmosphère feutrée avec typographie sérif éditoriale',
+    'Mise en scène valorisante pour prestations haut de gamme',
+    'Contrastes travaillés pour la beauté, l’art et l’horlogerie',
+  ],
+  elegant: [
+    'Tons naturels apaisés et composition éditoriale douce',
+    'Parfait pour la gastronomie, l’immobilier et le bien-être',
+    'Navigation chaleureuse et rassurante',
+  ],
+  futuriste: [
+    'Identité technologique affirmée et surfaces vitrées subtiles',
+    'Repères techniques précis pour l’innovation et l’industrie',
+    'Forte différenciation visuelle',
+  ],
+  industriel: [
+    'Grille rigoureuse, angles francs et repères clairs',
+    'Accès direct aux demandes de devis et coordonnées',
+    'Pensé pour le BTP, l’artisanat technique et l’automobile',
+  ],
+  corporate: [
+    'Présentation institutionnelle claire et rassurante',
+    'Hiérarchie structurée pour décideurs et clientèle B2B',
+    'Adapté aux cabinets, études et entreprises établies',
+  ],
+  creatif: [
+    'Titrages expressifs et mise en page audacieuse',
+    'Valorisation idéale des portfolios, studios et événements',
+    'Forte personnalité graphique',
+  ],
+  ecommerce: [
+    'Organisation orientée catalogue et découverte produit',
+    'Accès rapide aux fiches, tarifs et actions de commande',
+    'Optimisé pour l’achat sur téléphone',
+  ],
+};
+
+const FONT_OPTIONS: {
+  id: FontFamilyId;
+  label: string;
+  styleNote: string;
+  sample: string;
+  cls: string;
+}[] = [
+  {
+    id: 'Inter',
+    label: 'Inter',
+    styleNote: 'Sans-sérif contemporaine ultra-lisible',
+    sample: 'Clarté & précision digitale',
+    cls: 'cfg-font-inter',
+  },
+  {
+    id: 'Plus Jakarta Sans',
+    label: 'Plus Jakarta Sans',
+    styleNote: 'Géométrique moderne et chaleureuse',
+    sample: 'Une identité actuelle et fluide',
+    cls: 'cfg-font-jakarta',
+  },
+  {
+    id: 'Space Grotesk',
+    label: 'Space Grotesk',
+    styleNote: 'Caractère architectural & technologique',
+    sample: 'Ingénierie & vision moderne',
+    cls: 'cfg-font-space',
+  },
+  {
+    id: 'DM Sans',
+    label: 'DM Sans',
+    styleNote: 'Équilibre corporate et institutionnel',
+    sample: 'Conseil, rigueur & accompagnement',
+    cls: 'cfg-font-dmsans',
+  },
+  {
+    id: 'Playfair Display',
+    label: 'Playfair Display',
+    styleNote: 'Sérif éditorial élégant',
+    sample: 'Savoir-faire & exigence intemporelle',
+    cls: 'cfg-font-playfair',
+  },
+  {
+    id: 'Cormorant Garamond',
+    label: 'Cormorant Garamond',
+    styleNote: 'Haute couture, gastronomie & prestige',
+    sample: 'L’art du détail et de la mesure',
+    cls: 'cfg-font-cormorant',
+  },
+  {
+    id: 'Syne',
+    label: 'Syne',
+    styleNote: 'Direction artistique créative',
+    sample: 'Studio créatif & audace visuelle',
+    cls: 'cfg-font-syne',
+  },
+  {
+    id: 'JetBrains Mono',
+    label: 'JetBrains Mono',
+    styleNote: 'Précision technique & industrielle',
+    sample: 'Précision technique // 01',
+    cls: 'cfg-font-mono',
+  },
 ];
 
 const CURATED_PALETTES = [
   {
-    name: 'Indigo & Cyan Optique',
+    name: 'Ardoise & Indigo Studio',
     primary: '#6366F1',
-    secondary: '#22D3EE',
+    secondary: '#38BDF8',
     background: '#0B0F19',
     button: '#6366F1',
     text: '#F8FAFC',
-  },
-  {
-    name: 'Noir & Or Champagne',
-    primary: '#D4AF37',
-    secondary: '#9E824C',
-    background: '#09090B',
-    button: '#D4AF37',
-    text: '#F5F3EF',
-  },
-  {
-    name: 'Ivoire & Vert Forêt',
-    primary: '#2F4842',
-    secondary: '#8C7A6B',
-    background: '#F6F4F0',
-    button: '#2F4842',
-    text: '#1C2220',
   },
   {
     name: 'Blanc Pur & Bleu Institution',
@@ -121,6 +350,30 @@ const CURATED_PALETTES = [
     text: '#0F172A',
   },
   {
+    name: 'Ivoire & Vert Minéral',
+    primary: '#2F4842',
+    secondary: '#8C7A6B',
+    background: '#F6F4F0',
+    button: '#2F4842',
+    text: '#1C2220',
+  },
+  {
+    name: 'Noir Profond & Or Champagne',
+    primary: '#D4AF37',
+    secondary: '#9E824C',
+    background: '#09090B',
+    button: '#D4AF37',
+    text: '#F5F3EF',
+  },
+  {
+    name: 'Carbone & Ambre Artisan',
+    primary: '#F59E0B',
+    secondary: '#64748B',
+    background: '#111317',
+    button: '#D97706',
+    text: '#F8FAFC',
+  },
+  {
     name: 'Obsidienne & Émeraude',
     primary: '#10B981',
     secondary: '#14B8A6',
@@ -128,22 +381,92 @@ const CURATED_PALETTES = [
     button: '#10B981',
     text: '#ECFDF5',
   },
-  {
-    name: 'Acier & Orange Industriel',
-    primary: '#F97316',
-    secondary: '#64748B',
-    background: '#111317',
-    button: '#F97316',
-    text: '#F1F5F9',
-  },
 ];
+
+const FEATURE_CATEGORIES: { id: string; label: string }[] = [
+  { id: 'all', label: 'Toutes' },
+  { id: 'essentiel', label: 'Socle & Domaine' },
+  { id: 'interaction', label: 'Contact & Rendez-vous' },
+  { id: 'contenu', label: 'Contenu & Visuels' },
+  { id: 'commerce', label: 'Boutique & Paiement' },
+  { id: 'croissance', label: 'Visibilité & Avis' },
+  { id: 'espace-membre', label: 'Espace client' },
+];
+
+const FEATURE_UTILITY: Record<string, string> = {
+  'contact-form': 'Recevoir des demandes structurées par e-mail',
+  'click-to-call': 'Permettre l’appel téléphonique immédiat sur mobile',
+  'social-media': 'Relier votre site à vos profils sociaux professionnels',
+  'domain-setup': 'Brancher gratuitement un nom de domaine que vous possédez déjà',
+  'domain-fr': 'Réserver votre adresse officielle en .fr pour 1 an avec HTTPS',
+  'domain-com': 'Réserver votre adresse internationale en .com pour 1 an avec HTTPS',
+  'logo-creation': 'Obtenir un logo propre et cohérent si vous n’en avez pas encore',
+  'whatsapp-button': 'Être contacté en 1 clic sur WhatsApp depuis le site',
+  'appointments': 'Organiser vos prises de rendez-vous clients sans appels incessants',
+  'booking': 'Recevoir des demandes de réservation de tables, séjours ou créneaux',
+  'quote-calculator': 'Qualifier précisément le besoin du prospect dès sa demande',
+  'interactive-map': 'Guider vos clients jusqu’à votre établissement ou zone d’action',
+  'search-bar': 'Accélérer la recherche dans vos pages, biens ou produits',
+  'animations': 'Apporter fluidité et modernité lors du défilement des pages',
+  'photo-gallery': 'Valoriser vos réalisations et produits en haute définition',
+  'video-gallery': 'Présenter votre savoir-faire ou vos lieux en vidéo',
+  'before-after': 'Prouver la qualité de votre travail par comparaison visuelle',
+  'instagram-feed': 'Afficher vos dernières publications visuelles sur le site',
+  'blog-engine': 'Publier des conseils et actualités pour renforcer votre visibilité',
+  'ai-copywriting': 'Déléguer la rédaction complète de vos textes professionnels',
+  'stock-photos': 'Illustrer votre site si vous manquez encore de photographies',
+  'shop': 'Présenter un catalogue structuré de produits à la vente',
+  'cart': 'Permettre la sélection de plusieurs articles avant commande',
+  'online-payment': 'Préparer l’encaissement sécurisé par carte bancaire',
+  'product-management': 'Ajouter et modifier vos produits et stocks en autonomie',
+  'qr-menu': 'Permettre la consultation de votre carte via QR Code sur table',
+  'click-collect': 'Proposer la commande avec retrait sur place',
+  'customer-reviews': 'Rassurer vos visiteurs grâce aux retours d’expérience',
+  'google-reviews': 'Mettre en valeur votre fiche et vos avis Google',
+  'seo-local-pack': 'Renforcer votre présence sur les recherches locales (ville + métier)',
+  'multilingual': 'Accueillir une clientèle internationale en plusieurs langues',
+  'newsletter': 'Constituer une liste d’abonnés pour vos actualités et offres',
+  'promo-popup': 'Mettre en avant une actualité saisonnière ou offre de lancement',
+  'client-portal': 'Offrir un espace dédié au suivi de dossiers ou documents',
+  'user-login': 'Sécuriser l’accès par identifiant et mot de passe',
+};
+
+const PREVIEWABLE_FEATURES = new Set([
+  'contact-form',
+  'click-to-call',
+  'social-media',
+  'whatsapp-button',
+  'appointments',
+  'booking',
+  'interactive-map',
+  'search-bar',
+  'photo-gallery',
+  'video-gallery',
+  'before-after',
+  'shop',
+  'cart',
+  'customer-reviews',
+  'google-reviews',
+  'multilingual',
+  'newsletter',
+  'promo-popup',
+  'client-portal',
+  'user-login',
+]);
 
 export const ConfiguratorPage: React.FC = () => {
   const { catalog, user, setUser, showToast } = usePlatform();
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
 
   const [step, setStep] = useState<number>(1);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>(() => {
+    try {
+      return localStorage.getItem(CATEGORY_STORAGE_KEY) || 'artisan-btp';
+    } catch {
+      return 'artisan-btp';
+    }
+  });
+
   const [config, setConfig] = useState<SiteConfigurationData>(() => {
     try {
       const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -154,7 +477,7 @@ export const ConfiguratorPage: React.FC = () => {
         }
       }
     } catch {
-      // ignore corrupted local draft
+      // ignore invalid local storage
     }
     return createDefaultConfiguration();
   });
@@ -162,16 +485,16 @@ export const ConfiguratorPage: React.FC = () => {
   const [loadedConfigId, setLoadedConfigId] = useState<number | null>(null);
   const [projectTitle, setProjectTitle] = useState<string>('');
   const [applyDesignHarmony, setApplyDesignHarmony] = useState<boolean>(true);
-  const [applyTypePreset, setApplyTypePreset] = useState<boolean>(true);
+  const [showOptionalCompanyDetails, setShowOptionalCompanyDetails] = useState<boolean>(false);
 
-  // Preview controls
+  // Preview controls & Design inspection modal
   const [previewViewport, setPreviewViewport] = useState<PreviewViewport>('desktop');
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState<boolean>(false);
+  const [inspectedDesignModal, setInspectedDesignModal] = useState<DesignTemplate | null>(null);
 
-  // Step 4 custom page form & drag index
+  // Step 4 custom page form
   const [customPageTitle, setCustomPageTitle] = useState<string>('');
   const [customPageDesc, setCustomPageDesc] = useState<string>('');
-  const [draggedPageIdx, setDraggedPageIdx] = useState<number | null>(null);
 
   // Step 5 feature category filter
   const [featureCat, setFeatureCat] = useState<string>('all');
@@ -180,15 +503,15 @@ export const ConfiguratorPage: React.FC = () => {
   const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
   const [uploadingDocs, setUploadingDocs] = useState<boolean>(false);
 
-  // Step 7 Quote Request & Save states
-  const [desiredDeadline, setDesiredDeadline] = useState<string>('Sous 4 à 6 semaines');
+  // Step 7 Final Contact & Quote Submission states
+  const [desiredDeadline, setDesiredDeadline] = useState<string>('Sous 3 à 5 semaines');
   const [clientMessage, setClientMessage] = useState<string>('');
   const [savingDraft, setSavingDraft] = useState<boolean>(false);
   const [submittingQuote, setSubmittingQuote] = useState<boolean>(false);
   const [submittedQuote, setSubmittedQuote] = useState<QuoteRecord | null>(null);
 
-  // Inline Auth Modal when saving/quoting while logged out
-  const [authModalAction, setAuthModalAction] = useState<'save' | 'quote' | null>(null);
+  // Inline Auth Modal (used only if visitor clicks "Sauvegarder dans mon espace client")
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<'register' | 'login'>('register');
   const [authEmail, setAuthEmail] = useState<string>('');
   const [authPassword, setAuthPassword] = useState<string>('');
@@ -203,6 +526,22 @@ export const ConfiguratorPage: React.FC = () => {
     projectName: string;
   } | null>(null);
   const [savingAdminEdit, setSavingAdminEdit] = useState(false);
+
+  // Pre-fill contact name/email/phone when user is logged in
+  useEffect(() => {
+    if (user) {
+      setConfig((prev) => ({
+        ...prev,
+        company: {
+          ...prev.company,
+          contactName: prev.company.contactName || user.fullName || '',
+          email: prev.company.email || user.email || '',
+          phone: prev.company.phone || user.phone || '',
+          companyName: prev.company.companyName || user.companyName || '',
+        },
+      }));
+    }
+  }, [user]);
 
   // Apply URL parameters (?configId=..., ?type=..., ?tier=..., ?adminQuoteId=..., ?adminOrderId=...)
   useEffect(() => {
@@ -226,10 +565,7 @@ export const ConfiguratorPage: React.FC = () => {
             reference: res.reference,
             projectName: res.projectName,
           });
-          showToast(
-            `Mode Admin actif : vous modifiez en direct le site ${res.reference}.`,
-            'info'
-          );
+          showToast(`Mode Admin : édition en direct du dossier ${res.reference}.`, 'info');
         })
         .catch((err) => {
           showToast(err.message || 'Impossible de charger ce dossier client.', 'error');
@@ -255,30 +591,51 @@ export const ConfiguratorPage: React.FC = () => {
 
     if (typeParam && SITE_TYPES.some((t) => t.id === typeParam)) {
       const def = SITE_TYPES.find((t) => t.id === typeParam)!;
+      const matchingCat = BUSINESS_CATEGORIES.find((c) => c.siteType === typeParam);
+      if (matchingCat) setSelectedCategoryId(matchingCat.id);
       setConfig((prev) => ({
         ...prev,
         siteType: def.id,
+        selectedTierSlug: undefined,
         pages: buildPagesFromTypes(def.defaultPages),
-        features: [...def.defaultFeatures],
+        features: ['contact-form', 'click-to-call', 'social-media', 'domain-setup'],
       }));
     }
 
     if (tierParam && catalog.pricingTiers.some((t) => t.slug === tierParam)) {
-      setConfig((prev) => ({
-        ...prev,
-        selectedTierSlug: tierParam,
-      }));
+      const targetTier = catalog.pricingTiers.find((t) => t.slug === tierParam)!;
+      setConfig((prev) => {
+        const trimmedPages =
+          prev.pages.length > targetTier.includedPages
+            ? prev.pages.slice(0, targetTier.includedPages)
+            : prev.pages;
+        // Keep only included base features when opening directly from a Pricing card so starting price matches 100%
+        const baseFeaturesOnly = prev.features.filter((slug) => {
+          const item = catalog.features.find((f) => f.slug === slug);
+          return item ? item.includedInBase : false;
+        });
+        return {
+          ...prev,
+          selectedTierSlug: tierParam,
+          pages: trimmedPages,
+          features:
+            baseFeaturesOnly.length > 0
+              ? baseFeaturesOnly
+              : ['contact-form', 'click-to-call', 'social-media', 'domain-setup'],
+        };
+      });
     }
-  }, [searchParams, user, catalog.pricingTiers, showToast]);
+  }, [searchParams, user, catalog.pricingTiers, catalog.features, showToast]);
 
   // Persist draft automatically in localStorage
   useEffect(() => {
     try {
       localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(config));
+      localStorage.setItem(CATEGORY_STORAGE_KEY, selectedCategoryId);
     } catch {
-      // ignore quota error
+      // ignore storage quota errors
     }
-  }, [config]);
+  }, [config, selectedCategoryId]);
 
   const activeDesigns = useMemo(() => {
     const enabled = catalog.designs.filter((d) => d.enabled);
@@ -301,20 +658,76 @@ export const ConfiguratorPage: React.FC = () => {
     [config, catalog.pricingTiers, catalog.designs, catalog.features]
   );
 
-  // Handlers
-  const handleSelectSiteType = (typeId: SiteTypeId) => {
+  const activeCategoryObj =
+    BUSINESS_CATEGORIES.find((c) => c.id === selectedCategoryId) || BUSINESS_CATEGORIES[0];
+
+  const selectedSiteTypeObj = SITE_TYPES.find((t) => t.id === config.siteType) || SITE_TYPES[0];
+  const selectedDesignObj =
+    catalog.designs.find((d) => d.id === config.designStyle) || catalog.designs[0];
+
+  const goToStep = (nextStep: number) => {
+    const clamped = Math.max(1, Math.min(7, nextStep));
+    setStep(clamped);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Step 1: Select Business Category (keeps clean base features so price stays transparent!)
+  const handleSelectBusinessCategory = (cat: BusinessCategoryCard) => {
+    setSelectedCategoryId(cat.id);
+    const tpl =
+      catalog.designs.find((d) => d.id === cat.suggestedDesign && d.priceModifier === 0) ||
+      catalog.designs.find((d) => d.priceModifier === 0) ||
+      catalog.designs[0];
+
+    setConfig((prev) => {
+      // Preserve any paid features the user intentionally enabled if they want, or keep clean base on Step 1
+      const currentIncluded = ['contact-form', 'click-to-call', 'social-media', 'domain-setup'];
+      const domainSelection = prev.features.filter((f) => f === 'domain-fr' || f === 'domain-com');
+      return {
+        ...prev,
+        siteType: cat.siteType,
+        selectedTierSlug: undefined,
+        pages: buildPagesFromTypes(cat.defaultPages),
+        features: Array.from(new Set([...currentIncluded, ...domainSelection])),
+        company: {
+          ...prev.company,
+          sector: prev.company.sector || cat.defaultSector,
+          tagline: prev.company.tagline || cat.sampleTagline,
+        },
+        ...(tpl && prev.designStyle === 'moderne'
+          ? {
+              designStyle: tpl.id,
+              graphics: {
+                ...prev.graphics,
+                primaryColor: tpl.previewColors.primary,
+                secondaryColor: tpl.previewColors.secondary,
+                backgroundColor: tpl.previewColors.background,
+                buttonColor: tpl.previewColors.button,
+                textColor: tpl.previewColors.text,
+                fontFamily: tpl.suggestedFont,
+                borderRadius: tpl.suggestedRadius,
+                buttonShape: tpl.suggestedButtonShape,
+                menuStyle: tpl.suggestedMenu,
+                spacing: tpl.suggestedSpacing,
+              },
+            }
+          : {}),
+      };
+    });
+  };
+
+  const handleSelectUnderlyingSiteType = (typeId: SiteTypeId) => {
     const def = SITE_TYPES.find((t) => t.id === typeId);
     if (!def) return;
-
     setConfig((prev) => ({
       ...prev,
       siteType: typeId,
       selectedTierSlug: undefined,
-      pages: applyTypePreset ? buildPagesFromTypes(def.defaultPages) : prev.pages,
-      features: applyTypePreset ? [...def.defaultFeatures] : prev.features,
+      pages: buildPagesFromTypes(def.defaultPages),
     }));
   };
 
+  // Step 2: Select Design
   const handleSelectDesign = (styleId: DesignStyleId) => {
     const tpl = catalog.designs.find((d) => d.id === styleId);
     if (!tpl) return;
@@ -340,8 +753,9 @@ export const ConfiguratorPage: React.FC = () => {
     }));
   };
 
+  // Step 4: Pages
   const toggleStandardPage = (pType: PageTypeId) => {
-    if (pType === 'accueil') return; // Accueil is locked
+    if (pType === 'accueil') return;
     const exists = config.pages.some((p) => p.type === pType);
     if (exists) {
       setConfig((prev) => ({
@@ -369,7 +783,7 @@ export const ConfiguratorPage: React.FC = () => {
     e.preventDefault();
     const title = customPageTitle.trim();
     if (!title) {
-      showToast('Veuillez saisir le titre de votre page personnalisée.', 'error');
+      showToast('Veuillez saisir le titre de la page personnalisée.', 'error');
       return;
     }
     const slug =
@@ -386,7 +800,7 @@ export const ConfiguratorPage: React.FC = () => {
       type: 'custom',
       title,
       slug: slug === '/' ? `/page-${config.pages.length + 1}` : slug,
-      description: customPageDesc.trim() || 'Section personnalisée selon vos besoins.',
+      description: customPageDesc.trim() || 'Page personnalisée selon vos besoins.',
     };
 
     setConfig((prev) => ({
@@ -395,7 +809,7 @@ export const ConfiguratorPage: React.FC = () => {
     }));
     setCustomPageTitle('');
     setCustomPageDesc('');
-    showToast(`Page « ${title} » ajoutée à l’arborescence.`, 'success');
+    showToast(`Page « ${title} » ajoutée.`, 'success');
   };
 
   const movePage = (index: number, direction: -1 | 1) => {
@@ -416,9 +830,33 @@ export const ConfiguratorPage: React.FC = () => {
     }));
   };
 
+  // Step 5: Features (keep domain extensions mutually exclusive)
   const toggleFeature = (slug: string) => {
     setConfig((prev) => {
       const exists = prev.features.includes(slug);
+      if (slug === 'domain-fr' || slug === 'domain-com' || slug === 'domain-setup') {
+        const cleaned = prev.features.filter(
+          (f) => f !== 'domain-fr' && f !== 'domain-com' && f !== 'domain-setup'
+        );
+        const nextExt: '.fr' | '.com' | '.own' = exists
+          ? '.own'
+          : slug === 'domain-fr'
+          ? '.fr'
+          : slug === 'domain-com'
+          ? '.com'
+          : '.own';
+        const nextSlug = nextExt === '.fr' ? 'domain-fr' : nextExt === '.com' ? 'domain-com' : 'domain-setup';
+        return {
+          ...prev,
+          features: [...cleaned, nextSlug],
+          company: {
+            ...prev.company,
+            domainExtension: nextExt,
+            domainStatus: nextExt === '.own' ? 'already_have' : 'need_new',
+          },
+        };
+      }
+
       return {
         ...prev,
         features: exists
@@ -428,6 +866,7 @@ export const ConfiguratorPage: React.FC = () => {
     });
   };
 
+  // Step 6: Uploads
   const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -442,10 +881,10 @@ export const ConfiguratorPage: React.FC = () => {
             logoUrl: uploaded[0].url,
           },
         }));
-        showToast('Logo importé et appliqué à l’aperçu en direct.', 'success');
+        showToast('Logo importé et affiché dans l’aperçu.', 'success');
       }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Erreur upload logo.', 'error');
+      showToast(err instanceof Error ? err.message : 'Erreur téléversement du logo.', 'error');
     } finally {
       setUploadingLogo(false);
       e.target.value = '';
@@ -468,7 +907,7 @@ export const ConfiguratorPage: React.FC = () => {
           documents: [...(prev.company.documents || []), ...uploaded],
         },
       }));
-      showToast(`${uploaded.length} fichier(s) ajouté(s) au dossier projet.`, 'success');
+      showToast(`${uploaded.length} fichier(s) ajouté(s) à votre dossier.`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur téléversement.', 'error');
     } finally {
@@ -480,11 +919,13 @@ export const ConfiguratorPage: React.FC = () => {
   const resetConfiguration = () => {
     const fresh = createDefaultConfiguration();
     setConfig(fresh);
+    setSelectedCategoryId('artisan-btp');
     setLoadedConfigId(null);
     setProjectTitle('');
     setSubmittedQuote(null);
+    setStep(1);
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(fresh));
-    showToast('Configuration réinitialisée.', 'info');
+    showToast('Configuration remise à zéro.', 'info');
   };
 
   const performSaveConfiguration = async () => {
@@ -493,7 +934,7 @@ export const ConfiguratorPage: React.FC = () => {
       const nameToSave =
         projectTitle.trim() ||
         config.company.companyName.trim() ||
-        `Projet ${SITE_TYPES.find((t) => t.id === config.siteType)?.name || 'Web'}`;
+        `Projet ${selectedSiteTypeObj.name}`;
 
       if (loadedConfigId) {
         const res = await apiRequest<{ configuration: SavedConfiguration }>(
@@ -504,7 +945,7 @@ export const ConfiguratorPage: React.FC = () => {
           }
         );
         setLoadedConfigId(res.configuration.id);
-        showToast('Modifications sauvegardées dans votre espace client.', 'success');
+        showToast('Configuration mise à jour dans votre espace client.', 'success');
       } else {
         const res = await apiRequest<{ configuration: SavedConfiguration }>(
           '/api/client/configurations',
@@ -514,7 +955,7 @@ export const ConfiguratorPage: React.FC = () => {
           }
         );
         setLoadedConfigId(res.configuration.id);
-        showToast('Projet enregistré dans votre espace client !', 'success');
+        showToast('Configuration enregistrée dans votre espace client.', 'success');
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur de sauvegarde.', 'error');
@@ -523,24 +964,54 @@ export const ConfiguratorPage: React.FC = () => {
     }
   };
 
-  const performQuoteSubmission = async () => {
+  const handleSaveClick = () => {
+    if (!user) {
+      setAuthEmail(config.company.email || '');
+      setAuthFullName(config.company.contactName || '');
+      setAuthModalOpen(true);
+      return;
+    }
+    performSaveConfiguration();
+  };
+
+  // Step 7: Frictionless Quote Submission (works for both guests and logged-in users!)
+  const handleQuoteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!config.company.companyName.trim()) {
+      showToast('Veuillez indiquer le nom de votre entreprise.', 'error');
+      return;
+    }
+    if (!config.company.contactName.trim()) {
+      showToast('Veuillez indiquer le nom du responsable.', 'error');
+      return;
+    }
+    if (!config.company.email.trim()) {
+      showToast('Veuillez indiquer votre adresse e-mail.', 'error');
+      return;
+    }
+
     setSubmittingQuote(true);
     try {
       const nameToSave =
         projectTitle.trim() ||
         config.company.companyName.trim() ||
-        `Projet ${SITE_TYPES.find((t) => t.id === config.siteType)?.name || 'Sur Mesure'}`;
+        `Projet ${selectedSiteTypeObj.name}`;
 
       const res = await apiRequest<{ quote: QuoteRecord; configurationId: number }>(
-        '/api/client/quotes',
+        '/api/public/quote-request',
         {
           method: 'POST',
           body: JSON.stringify({
             configurationId: loadedConfigId,
             projectName: nameToSave,
-            data: config,
-            clientMessage,
+            companyName: config.company.companyName.trim(),
+            contactName: config.company.contactName.trim(),
+            email: config.company.email.trim(),
+            phone: config.company.phone.trim(),
+            sector: config.company.sector.trim(),
             desiredDeadline,
+            clientMessage,
+            data: config,
           }),
         }
       );
@@ -548,37 +1019,15 @@ export const ConfiguratorPage: React.FC = () => {
       setLoadedConfigId(res.configurationId);
       setSubmittedQuote(res.quote);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      showToast(`Demande de devis ${res.quote.reference} transmise avec succès !`, 'success');
+      showToast(`Votre demande ${res.quote.reference} a bien été enregistrée.`, 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Erreur envoi devis.', 'error');
+      showToast(
+        err instanceof Error ? err.message : 'Erreur lors de l’envoi de votre demande.',
+        'error'
+      );
     } finally {
       setSubmittingQuote(false);
     }
-  };
-
-  const handleSaveClick = () => {
-    if (!user) {
-      setAuthEmail(config.company.email || '');
-      setAuthFullName(config.company.contactName || '');
-      setAuthModalAction('save');
-      return;
-    }
-    performSaveConfiguration();
-  };
-
-  const handleQuoteSubmitClick = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!config.company.companyName.trim()) {
-      showToast('Veuillez indiquer le nom de votre entreprise ou projet (Étape 6 ou ci-dessous).', 'error');
-      return;
-    }
-    if (!user) {
-      setAuthEmail(config.company.email || '');
-      setAuthFullName(config.company.contactName || '');
-      setAuthModalAction('quote');
-      return;
-    }
-    performQuoteSubmission();
   };
 
   const handleInlineAuthSubmit = async (e: React.FormEvent) => {
@@ -604,14 +1053,8 @@ export const ConfiguratorPage: React.FC = () => {
         });
         setUser(res.user);
       }
-
-      const pendingAction = authModalAction;
-      setAuthModalAction(null);
-      if (pendingAction === 'save') {
-        await performSaveConfiguration();
-      } else if (pendingAction === 'quote') {
-        await performQuoteSubmission();
-      }
+      setAuthModalOpen(false);
+      await performSaveConfiguration();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Échec d’authentification.', 'error');
     } finally {
@@ -619,168 +1062,165 @@ export const ConfiguratorPage: React.FC = () => {
     }
   };
 
-  const selectedSiteTypeObj = SITE_TYPES.find((t) => t.id === config.siteType) || SITE_TYPES[0];
-  const selectedDesignObj =
-    catalog.designs.find((d) => d.id === config.designStyle) || catalog.designs[0];
+  const currentStepInfo = STEPS.find((s) => s.num === step) || STEPS[0];
+  const remainingSteps = 7 - step;
+
+  const filteredFeatures = useMemo(() => {
+    if (featureCat === 'all') return activeFeatures;
+    return activeFeatures.filter((f) => f.category === featureCat);
+  }, [activeFeatures, featureCat]);
+
+  const includedCatalogFeatures = useMemo(
+    () => filteredFeatures.filter((f) => f.includedInBase || f.price === 0),
+    [filteredFeatures]
+  );
+
+  const paidCatalogFeatures = useMemo(
+    () => filteredFeatures.filter((f) => !f.includedInBase && f.price > 0),
+    [filteredFeatures]
+  );
+
+  const selectedIncludedFeatures = useMemo(
+    () => priceBreakdown.selectedFeaturesDetails.filter((f) => f.price === 0),
+    [priceBreakdown.selectedFeaturesDetails]
+  );
+
+  const selectedPaidFeatures = useMemo(
+    () => priceBreakdown.selectedFeaturesDetails.filter((f) => f.price > 0),
+    [priceBreakdown.selectedFeaturesDetails]
+  );
 
   return (
-    <div className="min-h-[calc(100dvh-72px)] bg-[#07080D] pb-24 lg:pb-10">
-      {/* Top Studio Stepper Bar */}
-      <div className="border-b border-white/[0.08] bg-[#0A0D16]/95 sticky top-16 sm:top-[72px] z-30 backdrop-blur-xl">
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3">
-          {/* 7-Step Horizontal Navigator */}
-          <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+    <div className="min-h-[calc(100dvh-70px)] bg-[#06070B] pb-28 lg:pb-12">
+      {/* =====================================================================
+          TOP STUDIO PROGRESSION & NAVIGATION BAR
+      ===================================================================== */}
+      <div className="sticky top-16 sm:top-[70px] z-30 border-b border-white/[0.07] bg-[#080A11]/92 backdrop-blur-xl no-print">
+        {/* Animated Progress Line */}
+        <div className="w-full h-[2px] bg-white/[0.05]">
+          <div
+            className="h-full bg-gradient-to-r from-indigo-500 to-indigo-300 transition-all duration-300"
+            style={{ width: `${(step / 7) * 100}%` }}
+          />
+        </div>
+
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-col gap-2.5">
+          <div className="flex items-center justify-between gap-3">
+            {/* Current Step & Remaining Steps Indicator */}
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="px-2.5 py-1 rounded-lg bg-indigo-500/15 border border-indigo-400/30 font-mono-tech text-xs font-semibold text-indigo-200 shrink-0">
+                Étape {step} / 7
+              </span>
+              <div className="min-w-0">
+                <div className="font-display font-semibold text-sm text-white truncate">
+                  {currentStepInfo.label}
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  {remainingSteps > 0
+                    ? `${remainingSteps} étape${remainingSteps > 1 ? 's' : ''} restante${
+                        remainingSteps > 1 ? 's' : ''
+                      } • Vos choix sont conservés automatiquement`
+                    : 'Dernière étape • Vérification et envoi de votre projet'}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Controls: Consistent Live Price + Save + Reset */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => goToStep(7)}
+                className="hidden sm:flex items-baseline gap-2 px-3.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-colors cursor-pointer"
+                title="Voir le détail du tarif à l’étape 7"
+              >
+                <span className="text-xs text-slate-400">Estimation :</span>
+                <span className="font-mono-tech text-sm font-bold text-white">
+                  {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                  {catalog.settings.currencySymbol} HT
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveClick}
+                disabled={savingDraft}
+                className="px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-xs font-medium text-slate-200 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="Sauvegarder dans votre espace client"
+              >
+                {savingDraft ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Save className="w-3.5 h-3.5 text-indigo-400" />
+                )}
+                <span className="hidden md:inline">Sauvegarder</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={resetConfiguration}
+                className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] text-slate-400 hover:text-white transition-colors cursor-pointer"
+                title="Réinitialiser la configuration"
+                aria-label="Réinitialiser la configuration"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Clickable 7-Step Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
             {STEPS.map((s) => {
-              const Icon = s.icon;
               const isCurrent = step === s.num;
               const isDone = step > s.num;
               return (
                 <button
                   key={s.num}
                   type="button"
-                  onClick={() => setStep(s.num)}
-                  className={`flex items-center gap-2 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
+                  onClick={() => goToStep(s.num)}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                     isCurrent
-                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                      ? 'bg-white text-slate-950 font-semibold shadow-sm'
                       : isDone
-                      ? 'bg-indigo-500/12 text-indigo-200 border border-indigo-500/25 hover:bg-indigo-500/20'
-                      : 'bg-white/[0.03] text-slate-400 border border-white/[0.06] hover:text-white'
+                      ? 'bg-indigo-500/12 text-indigo-200 hover:bg-indigo-500/20'
+                      : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
                   }`}
                 >
                   <span
-                    className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono-tech font-bold ${
+                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-mono-tech font-bold ${
                       isCurrent
-                        ? 'bg-white text-indigo-700'
+                        ? 'bg-slate-950 text-white'
                         : isDone
                         ? 'bg-indigo-500/30 text-indigo-200'
-                        : 'bg-white/10 text-slate-300'
+                        : 'bg-white/10 text-slate-400'
                     }`}
                   >
-                    {isDone ? <Check className="w-3 h-3" /> : s.num}
+                    {isDone ? <Check className="w-2.5 h-2.5" /> : s.num}
                   </span>
-                  <Icon className="w-3.5 h-3.5 hidden xl:block" />
                   <span className="hidden md:inline">{s.label}</span>
                   <span className="md:hidden">{s.short}</span>
                 </button>
               );
             })}
           </div>
-
-          {/* Mobile Quick Save & Reset */}
-          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleSaveClick}
-              disabled={savingDraft}
-              title="Sauvegarder ma configuration"
-              className="p-2 rounded-xl bg-white/[0.06] border border-white/12 text-indigo-300"
-              aria-label="Sauvegarder ma configuration"
-            >
-              {savingDraft ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Save className="w-4 h-4" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={resetConfiguration}
-              title="Réinitialiser"
-              className="p-2 rounded-xl bg-white/[0.03] border border-white/10 text-slate-400"
-              aria-label="Réinitialiser la configuration"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Right Quick Actions & Live Estimate */}
-          <div className="hidden lg:flex items-center gap-3 shrink-0">
-            <div className="text-right pr-2 border-r border-white/10">
-              <div className="text-[10px] uppercase tracking-wider text-emerald-400 font-semibold">
-                Tarif direct (-75 % vs marché)
-              </div>
-              <div className="font-mono-tech text-base font-bold text-white flex items-baseline justify-end gap-2">
-                <span className="text-xs line-through text-slate-500 font-normal">
-                  {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
-                  {catalog.settings.currencySymbol}
-                </span>
-                <span>
-                  {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
-                  {catalog.settings.currencySymbol}{' '}
-                  <span className="text-[11px] font-normal text-slate-400">HT</span>
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSaveClick}
-              disabled={savingDraft}
-              className="px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-xs font-medium text-slate-100 flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              {savingDraft ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Save className="w-3.5 h-3.5 text-indigo-400" />
-              )}
-              <span>{loadedConfigId ? 'Mettre à jour' : 'Sauvegarder'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={resetConfiguration}
-              title="Réinitialiser la configuration"
-              className="p-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" />
-            </button>
-          </div>
         </div>
-
-        {/* Mobile / iPhone Live Price & Savings Strip */}
-        <button
-          type="button"
-          onClick={() => setStep(7)}
-          className="lg:hidden w-full border-t border-emerald-400/20 bg-gradient-to-r from-emerald-950/55 via-[#0B1220] to-indigo-950/50 px-3.5 py-2 flex items-center justify-between gap-2 text-left"
-        >
-          <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className="text-[11px] text-slate-300 font-medium">Votre tarif :</span>
-            <span className="font-mono-tech text-sm font-bold text-white">
-              {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
-              {catalog.settings.currencySymbol} HT
-            </span>
-            <span className="text-[11px] font-mono-tech line-through text-rose-300/80">
-              {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
-              {catalog.settings.currencySymbol}
-            </span>
-          </div>
-          <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/35 text-[10px] font-mono-tech font-bold text-emerald-300">
-            -{priceBreakdown.estimatedSavings.toLocaleString('fr-FR')}{' '}
-            {catalog.settings.currencySymbol} (-
-            {priceBreakdown.marketEquivalentTotal > priceBreakdown.estimatedTotal
-              ? Math.round(
-                  (1 - priceBreakdown.estimatedTotal / priceBreakdown.marketEquivalentTotal) * 100
-                )
-              : 75}{' '}
-            %)
-          </span>
-        </button>
       </div>
 
-      {/* Main Split Workspace */}
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 pt-5">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 xl:gap-8 items-start">
-          {/* LEFT PANEL: STEP CONTROLS */}
-          <div className="lg:col-span-6 xl:col-span-5 space-y-6">
-            {/* ADMIN DIRECT EDIT BANNER (Change any created site or domain ending anytime!) */}
+      {/* =====================================================================
+          MAIN WORKSPACE (MOBILE STACKED / DESKTOP SPLIT STUDIO)
+      ===================================================================== */}
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 pt-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 xl:gap-9 items-start">
+          {/* LEFT STUDIO COLUMN */}
+          <div className="lg:col-span-6 xl:col-span-6 space-y-6">
+            {/* ADMIN DIRECT EDIT BANNER (Preserved 100%) */}
             {adminEditTarget && user?.role === 'admin' && (
-              <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-400/45 space-y-3">
+              <div className="p-5 rounded-2xl bg-amber-500/12 border border-amber-400/35 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <span className="text-[10px] font-mono-tech uppercase font-bold text-amber-300">
-                      ⚡ Mode Admin — Modification directe du site créé
+                    <span className="text-[11px] font-mono-tech uppercase font-semibold text-amber-300">
+                      Mode Administration — Édition directe du site
                     </span>
-                    <div className="font-display font-bold text-sm text-white">
+                    <div className="font-display font-bold text-base text-white">
                       {adminEditTarget.reference} — {adminEditTarget.projectName}
                     </div>
                   </div>
@@ -791,8 +1231,9 @@ export const ConfiguratorPage: React.FC = () => {
                     ← Retour Admin
                   </Link>
                 </div>
-                <p className="text-xs text-amber-100/90">
-                  Modifiez librement les couleurs, textes, pages, modules ou la fin du domaine (<strong>.fr</strong> / <strong>.com</strong>) à tout moment : le lien d’aperçu client se met à jour instantanément.
+                <p className="text-xs text-amber-100/90 leading-relaxed">
+                  Modifiez librement le design, les couleurs, les pages, les fonctionnalités ou le
+                  domaine (.fr / .com) : l’aperçu client est mis à jour immédiatement.
                 </p>
                 <button
                   type="button"
@@ -809,7 +1250,7 @@ export const ConfiguratorPage: React.FC = () => {
                         }),
                       });
                       showToast(
-                        'Site client et lien de démonstration mis à jour instantanément !',
+                        'Modifications enregistrées sur le dossier client et son lien de démo.',
                         'success'
                       );
                     } catch (err) {
@@ -821,418 +1262,426 @@ export const ConfiguratorPage: React.FC = () => {
                       setSavingAdminEdit(false);
                     }
                   }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {savingAdminEdit ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Save className="w-4 h-4" />
                   )}
-                  <span>Enregistrer les modifications sur le site du client</span>
+                  <span>Enregistrer les modifications sur ce site</span>
                 </button>
               </div>
             )}
 
-            {/* Guided Progress & Anti-Lost Bar */}
-            <div className="p-3.5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-white">
-                  Progression : Étape {step} sur 7 ({Math.round((step / 7) * 100)} %)
-                </span>
-                {step < 7 && (
-                  <button
-                    type="button"
-                    onClick={() => setStep(7)}
-                    className="text-emerald-300 hover:text-emerald-200 font-semibold underline cursor-pointer"
-                  >
-                    Passer directement au devis →
-                  </button>
-                )}
-              </div>
-              <div className="w-full h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-300"
-                  style={{ width: `${Math.round((step / 7) * 100)}%` }}
-                />
-              </div>
-              <p className="text-[11px] text-slate-400">
-                Facile & sans stress : choisissez uniquement ce qui vous inspire, tout le reste est déjà pré-réglé pour vous.
-              </p>
-            </div>
-
-            {/* ÉTAPE 1 : TYPE DE SITE */}
+            {/* ===============================================================
+                ÉTAPE 1 : CHOIX DU TYPE DE SITE (8 CATÉGORIES MÉTIERS VISUELLES)
+            =============================================================== */}
             {step === 1 && (
-              <div className="space-y-5">
-                {/* 1-Click Express Business Starter Packs */}
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-950/45 via-[#0C101D] to-emerald-950/25 border border-indigo-400/30 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-[11px] font-mono-tech uppercase text-emerald-300 font-bold">
-                        ⚡ Démarrage express en 1 clic
-                      </span>
-                      <h2 className="font-display font-bold text-sm sm:text-base text-white">
-                        Choisissez votre métier, on pré-remplit les meilleures options :
-                      </h2>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {QUICK_BUSINESS_PRESETS.map((preset: QuickBusinessPreset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          const nextCfg = applyBusinessPresetToConfig(preset, catalog.designs);
-                          setConfig((prev) => ({
-                            ...nextCfg,
-                            company: {
-                              ...nextCfg.company,
-                              companyName: prev.company.companyName,
-                              contactName: prev.company.contactName,
-                              phone: prev.company.phone,
-                              email: prev.company.email,
-                              address: prev.company.address,
-                              logoUrl: prev.company.logoUrl,
-                              documents: prev.company.documents,
-                            },
-                          }));
-                          showToast(
-                            `Pack « ${preset.label} » chargé ! Couleurs, pages et modules adaptés.`,
-                            'success'
-                          );
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-[#080B14] hover:bg-indigo-600/25 border border-white/12 hover:border-indigo-400/50 text-xs font-medium text-slate-200 hover:text-white flex items-center gap-1.5 transition-all cursor-pointer"
-                      >
-                        <span>{preset.emoji}</span>
-                        <span>{preset.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                      Étape 1 sur 7
-                    </span>
-                    <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                      Quel type de site souhaitez-vous créer ?
-                    </h1>
-                    <p className="text-sm text-slate-400 mt-1">
-                      Sélectionnez la nature de votre projet pour adapter l’architecture et calculer votre tarif direct studio (-75 % vs agence).
-                    </p>
-                  </div>
-
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 bg-white/[0.04] border border-white/10 px-3 py-2 rounded-xl cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={applyTypePreset}
-                      onChange={(e) => setApplyTypePreset(e.target.checked)}
-                      className="accent-indigo-500 rounded"
-                    />
-                    <span>Pré-sélectionner les pages & modules recommandés</span>
-                  </label>
+              <div className="space-y-6 animate-fade-up">
+                <div className="space-y-2">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                    Quel type de site souhaitez-vous créer ?
+                  </h1>
+                  <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                    Sélectionnez votre secteur d’activité : nous préparons une structure de pages
+                    cohérente que vous pourrez personnaliser librement aux étapes suivantes.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {SITE_TYPES.map((t) => {
-                    const selected = config.siteType === t.id;
-                    const tierInfo =
-                      catalog.pricingTiers.find((pt) => pt.slug === t.recommendedTier) ||
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {BUSINESS_CATEGORIES.map((cat) => {
+                    const Icon = cat.icon;
+                    const isSelected = selectedCategoryId === cat.id;
+                    const typeDef =
+                      SITE_TYPES.find((t) => t.id === cat.siteType) || SITE_TYPES[0];
+                    const tierObj =
+                      catalog.pricingTiers.find((t) => t.slug === typeDef.recommendedTier) ||
                       catalog.pricingTiers[0];
-                    const mktPrice = tierInfo
-                      ? tierInfo.marketReferencePrice || tierInfo.basePrice * 4
-                      : 0;
+
                     return (
                       <button
-                        key={t.id}
+                        key={cat.id}
                         type="button"
-                        onClick={() => handleSelectSiteType(t.id)}
-                        className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                          selected
-                            ? 'bg-indigo-500/15 border-indigo-400 shadow-lg shadow-indigo-950/40'
-                            : 'bg-[#0C0F1A] border-white/10 hover:border-white/25'
+                        onClick={() => handleSelectBusinessCategory(cat)}
+                        className={`text-left p-5 rounded-2xl transition-all flex flex-col justify-between gap-4 cursor-pointer ${
+                          isSelected
+                            ? 'surface-elevated ring-2 ring-indigo-400/80 shadow-lg shadow-indigo-950/30'
+                            : 'surface-card hover:border-white/20'
                         }`}
                       >
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-display font-bold text-sm sm:text-base text-white">
-                              {t.name}
+                        <div className="space-y-3.5">
+                          {/* Visual Illustration Header */}
+                          <div className="flex items-start justify-between gap-3">
+                            <div
+                              className={`w-11 h-11 rounded-xl flex items-center justify-center border transition-colors ${
+                                isSelected
+                                  ? 'bg-indigo-500/20 border-indigo-400/40 text-indigo-300'
+                                  : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                              }`}
+                            >
+                              <Icon className="w-5 h-5" />
+                            </div>
+                            <span className="px-2.5 py-1 rounded-md bg-white/[0.04] font-mono-tech text-xs font-semibold text-slate-200">
+                              Dès {tierObj?.basePrice ?? 290} {catalog.settings.currencySymbol} HT
                             </span>
-                            {selected && (
-                              <span className="w-5 h-5 rounded-full bg-indigo-500 text-white flex items-center justify-center shrink-0">
-                                <Check className="w-3 h-3" />
-                              </span>
-                            )}
                           </div>
-                          <div className="text-xs font-medium text-indigo-300">{t.subtitle}</div>
-                          <p className="text-xs text-slate-400 leading-relaxed">{t.description}</p>
+
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <h2 className="font-display text-base sm:text-lg font-bold text-white">
+                                {cat.title}
+                              </h2>
+                              {isSelected && (
+                                <CheckCircle2 className="w-4 h-4 text-indigo-400 shrink-0" />
+                              )}
+                            </div>
+                            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
+                              {cat.description}
+                            </p>
+                          </div>
+
+                          {/* Main Uses */}
+                          <div className="flex flex-wrap gap-1.5">
+                            {cat.uses.map((u) => (
+                              <span
+                                key={u}
+                                className="px-2 py-0.5 rounded-md bg-white/[0.035] text-[11px] text-slate-300"
+                              >
+                                {u}
+                              </span>
+                            ))}
+                          </div>
                         </div>
 
-                        <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2 text-[11px] font-mono-tech">
-                          {tierInfo ? (
-                            <div className="flex items-baseline gap-1.5">
-                              <span className="text-emerald-300 font-bold text-xs">
-                                Dès {tierInfo.basePrice} {catalog.settings.currencySymbol}
-                              </span>
-                              <span className="line-through text-slate-500">
-                                {mktPrice.toLocaleString('fr-FR')} {catalog.settings.currencySymbol}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-slate-400">{t.defaultPages.length} pages</span>
-                          )}
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-bold text-[10px]">
-                            -75 %
-                          </span>
+                        {/* Mini Site Structure Preview Strip */}
+                        <div className="pt-3 border-t border-white/[0.06] space-y-1.5">
+                          <div className="text-[11px] uppercase tracking-wider text-slate-500 font-medium">
+                            Aperçu de structure
+                          </div>
+                          <div className="text-xs text-slate-300">{cat.previewSummary}</div>
                         </div>
                       </button>
                     );
                   })}
                 </div>
 
-                {config.siteType === 'personnalise' && (
-                  <div className="p-4 rounded-2xl bg-indigo-950/25 border border-indigo-400/30 space-y-2">
-                    <label className="block text-xs font-semibold text-indigo-200">
-                      Précisez le concept ou les besoins spécifiques de votre site personnalisé :
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={config.customTypeDetails}
-                      onChange={(e) =>
-                        setConfig((prev) => ({ ...prev, customTypeDetails: e.target.value }))
-                      }
-                      placeholder="Ex : Place de marché B2B, plateforme d’apprentissage, configurateur métier, connexion CRM..."
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
-                    />
+                {/* Sub-selector when "Autres activités" is chosen */}
+                {selectedCategoryId === 'autres-activites' && (
+                  <div className="p-5 rounded-2xl surface-card space-y-4 animate-fade-up">
+                    <div className="space-y-1">
+                      <h3 className="font-display text-sm font-semibold text-white">
+                        Précisez l’orientation de votre projet
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        Choisissez l’architecture la plus proche de votre besoin :
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {(
+                        [
+                          { id: 'vitrine', label: 'Site vitrine polyvalent' },
+                          { id: 'entreprise', label: 'Site corporate / PME' },
+                          { id: 'portfolio', label: 'Portfolio créatif / visuel' },
+                          { id: 'evenementiel', label: 'Événement, salon ou lancement' },
+                          { id: 'reservation', label: 'Service réservable en ligne' },
+                          { id: 'personnalise', label: 'Plateforme sur mesure spécifique' },
+                        ] as { id: SiteTypeId; label: string }[]
+                      ).map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() => handleSelectUnderlyingSiteType(sub.id)}
+                          className={`px-3.5 py-2.5 rounded-xl text-xs font-medium text-left border transition-colors cursor-pointer ${
+                            config.siteType === sub.id
+                              ? 'bg-white text-slate-950 border-white font-semibold'
+                              : 'bg-[#07090F] border-white/10 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {sub.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1.5">
+                        Décrivez en quelques mots votre activité (optionnel)
+                      </label>
+                      <input
+                        type="text"
+                        value={config.customTypeDetails}
+                        onChange={(e) =>
+                          setConfig((prev) => ({ ...prev, customTypeDetails: e.target.value }))
+                        }
+                        placeholder="Ex. Association culturelle, bureau d’études, organisme de formation…"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
             )}
 
-            {/* ÉTAPE 2 : CHOIX DU DESIGN */}
+            {/* ===============================================================
+                ÉTAPE 2 : CHOIX DU DESIGN (MODÈLES DISTINCTS + PRÉVISUALISATION)
+            =============================================================== */}
             {step === 2 && (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                      Étape 2 sur 7
-                    </span>
-                    <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                      Choisissez votre direction artistique
+              <div className="space-y-6 animate-fade-up">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                  <div className="space-y-2">
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                      Choisissez votre modèle graphique
                     </h1>
-                    <p className="text-sm text-slate-400 mt-1">
-                      Chaque univers possède sa propre mise en page et sa prévisualisation dédiée.
+                    <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                      Chaque modèle possède sa propre composition, sa typographie et son rythme
+                      visuel. Vous pourrez ensuite affiner chaque détail à l’étape 3.
                     </p>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 bg-white/[0.04] border border-white/10 px-3 py-2 rounded-xl cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none shrink-0 bg-white/[0.03] px-3 py-2 rounded-xl border border-white/[0.08]">
                     <input
                       type="checkbox"
                       checked={applyDesignHarmony}
                       onChange={(e) => setApplyDesignHarmony(e.target.checked)}
-                      className="accent-indigo-500 rounded"
+                      className="rounded accent-indigo-500"
                     />
-                    <span>Appliquer aussi la palette & police du style</span>
+                    <span>Appliquer la palette du modèle</span>
                   </label>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {activeDesigns.map((d) => {
-                    const selected = config.designStyle === d.id;
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {activeDesigns.map((tpl) => {
+                    const isSelected = config.designStyle === tpl.id;
+                    const strengths = DESIGN_ADVANTAGES[tpl.id] || [
+                      'Composition équilibrée et responsive',
+                      'Hiérarchie typographique travaillée',
+                    ];
+
                     return (
-                      <button
-                        key={d.id}
-                        type="button"
-                        onClick={() => handleSelectDesign(d.id)}
-                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex flex-col gap-3 ${
-                          selected
-                            ? 'bg-indigo-500/15 border-indigo-400 shadow-lg shadow-indigo-950/40'
-                            : 'bg-[#0C0F1A] border-white/10 hover:border-white/25'
+                      <div
+                        key={tpl.id}
+                        className={`rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all ${
+                          isSelected
+                            ? 'surface-elevated ring-2 ring-indigo-400/80 shadow-xl shadow-indigo-950/30'
+                            : 'surface-card hover:border-white/20'
                         }`}
                       >
-                        <MiniDesignThumbnail design={d} />
+                        <div className="space-y-4">
+                          {/* True Website Miniature */}
+                          <MiniDesignThumbnail design={tpl} />
 
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-display font-bold text-base text-white">
-                              {d.name}
-                            </span>
-                            <span className="text-[11px] font-mono-tech px-2 py-0.5 rounded bg-white/[0.06] text-slate-300">
-                              {d.priceModifier > 0
-                                ? `+${d.priceModifier} ${catalog.settings.currencySymbol}`
-                                : 'Inclus'}
-                            </span>
+                          {/* Identity, Typography & Price Impact */}
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <h2 className="font-display text-lg font-bold text-white">
+                                {tpl.name}
+                              </h2>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-md font-mono-tech text-xs font-semibold ${
+                                  tpl.priceModifier > 0
+                                    ? 'bg-indigo-500/15 text-indigo-200'
+                                    : 'bg-emerald-500/15 text-emerald-300'
+                                }`}
+                              >
+                                {tpl.priceModifier > 0
+                                  ? `+${tpl.priceModifier} ${catalog.settings.currencySymbol} HT`
+                                  : 'Inclus'}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400 font-mono-tech">
+                              <span className="px-2 py-0.5 rounded bg-white/[0.04] text-slate-300">
+                                Police : {tpl.suggestedFont}
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-white/[0.04] text-slate-300">
+                                Menu : {tpl.suggestedMenu}
+                              </span>
+                            </div>
+
+                            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                              {tpl.description}
+                            </p>
                           </div>
-                          <div className="text-xs font-medium text-indigo-300">{d.tagline}</div>
-                          <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
-                            {d.description}
-                          </p>
+
+                          {/* Model Advantages */}
+                          <ul className="space-y-1.5 pt-2 border-t border-white/[0.06]">
+                            {strengths.map((adv) => (
+                              <li
+                                key={adv}
+                                className="flex items-start gap-2 text-xs text-slate-400"
+                              >
+                                <Check className="w-3.5 h-3.5 text-indigo-400 shrink-0 mt-0.5" />
+                                <span>{adv}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
-                      </button>
+
+                        {/* Preview & Select Buttons */}
+                        <div className="pt-2 flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setInspectedDesignModal(tpl)}
+                            className="px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-medium text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-indigo-400" />
+                            <span>Prévisualiser</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSelectDesign(tpl.id)}
+                            className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-indigo-500 text-white'
+                                : 'bg-white hover:bg-slate-100 text-slate-950'
+                            }`}
+                          >
+                            {isSelected ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Modèle sélectionné</span>
+                              </>
+                            ) : (
+                              <span>Sélectionner</span>
+                            )}
+                          </button>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
               </div>
             )}
 
-            {/* ÉTAPE 3 : PERSONNALISATION GRAPHIQUE (11 critères) */}
+            {/* ===============================================================
+                ÉTAPE 3 : PERSONNALISATION GRAPHIQUE AVEC APERÇUS VISUELS
+            =============================================================== */}
             {step === 3 && (
-              <div className="space-y-6">
-                <div>
-                  <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                    Étape 3 sur 7
-                  </span>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                    Personnalisation graphique intégrale
+              <div className="space-y-7 animate-fade-up">
+                <div className="space-y-2">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                    Personnalisez votre identité visuelle
                   </h1>
-                  <p className="text-sm text-slate-400 mt-1">
-                    Ajustez finement vos couleurs, votre typographie, vos boutons et vos menus.
+                  <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                    Ajustez les couleurs, la typographie, les formes, la navigation et le style des
+                    sections. Chaque modification s’applique immédiatement sur l’aperçu.
                   </p>
                 </div>
 
-                {/* Harmonies rapides */}
-                <div className="p-4 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-3">
-                  <div className="text-xs font-semibold text-slate-200">
-                    Harmonies chromatiques prêtes à l’emploi :
+                {/* 3.1 Harmonies de couleurs */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-5">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-base font-bold text-white">
+                      1. Palette de couleurs
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Partez d’une harmonie éprouvée ou choisissez vos teintes exactes :
+                    </p>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {CURATED_PALETTES.map((pal) => (
-                      <button
-                        key={pal.name}
-                        type="button"
-                        onClick={() =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            graphics: {
-                              ...prev.graphics,
-                              primaryColor: pal.primary,
-                              secondaryColor: pal.secondary,
-                              backgroundColor: pal.background,
-                              buttonColor: pal.button,
-                              textColor: pal.text,
-                            },
-                          }))
-                        }
-                        className="p-2.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 text-left space-y-1.5 cursor-pointer"
-                      >
-                        <div className="flex items-center gap-1">
-                          {[pal.background, pal.primary, pal.secondary, pal.button].map(
-                            (c, idx) => (
-                              <span
-                                key={idx}
-                                className="w-4 h-4 rounded-full border border-white/20"
-                                style={{ backgroundColor: c }}
-                              />
-                            )
-                          )}
-                        </div>
-                        <div className="text-[11px] font-medium text-slate-300 truncate">
-                          {pal.name}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
 
-                {/* 5 Sélecteurs de couleurs précis */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-sm font-display font-bold text-white">
-                    Palette de couleurs sur mesure
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    {(
-                      [
-                        { key: 'primaryColor', label: 'Couleur principale' },
-                        { key: 'secondaryColor', label: 'Couleur secondaire' },
-                        { key: 'backgroundColor', label: 'Couleur du fond' },
-                        { key: 'buttonColor', label: 'Couleur des boutons' },
-                        { key: 'textColor', label: 'Couleur des textes' },
-                      ] as const
-                    ).map((item) => (
-                      <div
-                        key={item.key}
-                        className="p-3 rounded-xl bg-[#080A12] border border-white/10 flex items-center justify-between gap-3"
-                      >
-                        <div>
-                          <label
-                            htmlFor={`color-${item.key}`}
-                            className="block text-xs font-medium text-slate-200"
-                          >
-                            {item.label}
-                          </label>
-                          <input
-                            type="text"
-                            value={config.graphics[item.key]}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setConfig((prev) => ({
-                                ...prev,
-                                graphics: { ...prev.graphics, [item.key]: val },
-                              }));
-                            }}
-                            className="mt-1 w-24 bg-transparent font-mono-tech text-xs text-slate-400 focus:text-white focus:outline-none uppercase"
-                          />
-                        </div>
-                        <input
-                          id={`color-${item.key}`}
-                          type="color"
-                          value={
-                            /^#[0-9A-Fa-f]{6}$/.test(config.graphics[item.key])
-                              ? config.graphics[item.key]
-                              : '#6366F1'
-                          }
-                          onChange={(e) =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              graphics: { ...prev.graphics, [item.key]: e.target.value },
-                            }))
-                          }
-                          className="w-10 h-10 rounded-lg cursor-pointer bg-transparent border-0"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Typographie & Taille des textes */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-sm font-display font-bold text-white">
-                    Typographie & Échelle de lecture
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {FONT_OPTIONS.map((f) => {
-                      const active = config.graphics.fontFamily === f.id;
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {CURATED_PALETTES.map((pal) => {
+                      const isCurrent =
+                        config.graphics.primaryColor.toLowerCase() === pal.primary.toLowerCase() &&
+                        config.graphics.backgroundColor.toLowerCase() ===
+                          pal.background.toLowerCase();
                       return (
                         <button
-                          key={f.id}
+                          key={pal.name}
                           type="button"
                           onClick={() =>
                             setConfig((prev) => ({
                               ...prev,
-                              graphics: { ...prev.graphics, fontFamily: f.id },
+                              graphics: {
+                                ...prev.graphics,
+                                primaryColor: pal.primary,
+                                secondaryColor: pal.secondary,
+                                backgroundColor: pal.background,
+                                buttonColor: pal.button,
+                                textColor: pal.text,
+                              },
                             }))
                           }
-                          className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
-                            active
-                              ? 'bg-indigo-500/15 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300 hover:border-white/25'
+                          className={`p-3.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                            isCurrent
+                              ? 'bg-white/[0.08] border-indigo-400'
+                              : 'bg-[#07090F] border-white/10 hover:border-white/25'
                           }`}
                         >
-                          <div className="text-sm font-semibold">{f.label}</div>
-                          <div className="text-[11px] text-slate-400">{f.styleNote}</div>
+                          <span className="text-xs font-medium text-white truncate">
+                            {pal.name}
+                          </span>
+                          <div className="flex items-center -space-x-1.5 shrink-0">
+                            {[pal.background, pal.primary, pal.secondary, pal.text].map(
+                              (hex, i) => (
+                                <span
+                                  key={i}
+                                  className="w-5 h-5 rounded-full border border-white/25"
+                                  style={{ backgroundColor: hex }}
+                                />
+                              )
+                            )}
+                          </div>
                         </button>
                       );
                     })}
                   </div>
 
-                  <div className="pt-2">
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Taille des textes :
-                    </label>
-                    <div className="grid grid-cols-4 gap-2">
+                  {/* Individual Color Pickers */}
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-2">
+                    {(
+                      [
+                        { key: 'primaryColor', label: 'Principale' },
+                        { key: 'secondaryColor', label: 'Secondaire' },
+                        { key: 'backgroundColor', label: 'Fond' },
+                        { key: 'buttonColor', label: 'Boutons' },
+                        { key: 'textColor', label: 'Textes' },
+                      ] as const
+                    ).map((item) => (
+                      <label
+                        key={item.key}
+                        className="p-2.5 rounded-xl bg-[#07090F] border border-white/10 flex flex-col gap-1.5 cursor-pointer hover:border-white/25"
+                      >
+                        <span className="text-[11px] text-slate-400">{item.label}</span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={config.graphics[item.key]}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                graphics: { ...prev.graphics, [item.key]: e.target.value },
+                              }))
+                            }
+                            className="w-6 h-6 rounded cursor-pointer bg-transparent border-0 p-0"
+                          />
+                          <span className="font-mono-tech text-[11px] text-slate-200 uppercase">
+                            {config.graphics[item.key]}
+                          </span>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </section>
+
+                {/* 3.2 Typographies avec aperçu réel */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-1">
+                      <h2 className="font-display text-base font-bold text-white">
+                        2. Typographie & taille de lecture
+                      </h2>
+                      <p className="text-xs text-slate-400">
+                        Prévisualisez chaque police de caractères avant de choisir :
+                      </p>
+                    </div>
+
+                    <div className="inline-flex rounded-xl bg-[#07090F] p-1 border border-white/10">
                       {(
                         [
                           { id: 'compact', label: 'Compacte' },
-                          { id: 'normal', label: 'Équilibrée' },
+                          { id: 'normal', label: 'Standard' },
                           { id: 'confortable', label: 'Confort' },
                           { id: 'grand', label: 'Grande' },
                         ] as { id: FontSizePreset; label: string }[]
@@ -1246,10 +1695,10 @@ export const ConfiguratorPage: React.FC = () => {
                               graphics: { ...prev.graphics, fontSize: sz.id },
                             }))
                           }
-                          className={`py-2 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer ${
                             config.graphics.fontSize === sz.id
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
+                              ? 'bg-white text-slate-950 font-semibold'
+                              : 'text-slate-400 hover:text-white'
                           }`}
                         >
                           {sz.label}
@@ -1257,24 +1706,63 @@ export const ConfiguratorPage: React.FC = () => {
                       ))}
                     </div>
                   </div>
-                </div>
 
-                {/* Boutons, Angles, Espacements & Style des menus */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-5">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Forme des boutons :
-                    </label>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                      {(
-                        [
-                          { id: 'square', label: 'Carré' },
-                          { id: 'soft', label: 'Subtil' },
-                          { id: 'rounded', label: 'Arrondi' },
-                          { id: 'pill', label: 'Pilule' },
-                          { id: 'outline', label: 'Contour' },
-                        ] as { id: ButtonShape; label: string }[]
-                      ).map((b) => (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {FONT_OPTIONS.map((f) => {
+                      const active = config.graphics.fontFamily === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() =>
+                            setConfig((prev) => ({
+                              ...prev,
+                              graphics: { ...prev.graphics, fontFamily: f.id },
+                            }))
+                          }
+                          className={`p-4 rounded-xl border text-left transition-all cursor-pointer space-y-2 ${
+                            active
+                              ? 'bg-white/[0.08] border-indigo-400'
+                              : 'bg-[#07090F] border-white/10 hover:border-white/25'
+                          }`}
+                        >
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className={`${f.cls} text-xl font-bold text-white`}>Aa</span>
+                            <span className="text-xs font-semibold text-indigo-300">{f.label}</span>
+                          </div>
+                          <div className={`${f.cls} text-sm text-slate-200 truncate`}>
+                            {f.sample}
+                          </div>
+                          <div className="text-[11px] text-slate-500">{f.styleNote}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 3.3 Boutons & Arrondis avec aperçu visuel */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-5">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-base font-bold text-white">
+                      3. Style des boutons & formes des blocs
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Choisissez la silhouette de vos boutons d’action et le rayon d’arrondi :
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    {(
+                      [
+                        { id: 'square', label: 'Carré', radius: '0px', outline: false },
+                        { id: 'soft', label: 'Adouci', radius: '6px', outline: false },
+                        { id: 'rounded', label: 'Arrondi', radius: '12px', outline: false },
+                        { id: 'pill', label: 'Pilule', radius: '999px', outline: false },
+                        { id: 'outline', label: 'Contour', radius: '10px', outline: true },
+                      ] as { id: ButtonShape; label: string; radius: string; outline: boolean }[]
+                    ).map((b) => {
+                      const active = config.graphics.buttonShape === b.id;
+                      return (
                         <button
                           key={b.id}
                           type="button"
@@ -1284,23 +1772,40 @@ export const ConfiguratorPage: React.FC = () => {
                               graphics: { ...prev.graphics, buttonShape: b.id },
                             }))
                           }
-                          className={`py-2 px-2 rounded-lg text-xs font-medium border cursor-pointer ${
-                            config.graphics.buttonShape === b.id
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
+                          className={`p-3 rounded-xl border flex flex-col items-center justify-between gap-2.5 cursor-pointer transition-all ${
+                            active
+                              ? 'bg-white/[0.08] border-indigo-400'
+                              : 'bg-[#07090F] border-white/10 hover:border-white/25'
                           }`}
                         >
-                          {b.label}
+                          {/* Mini rendered button preview */}
+                          <span
+                            className="px-3 py-1 text-[10px] font-semibold"
+                            style={
+                              b.outline
+                                ? {
+                                    border: `1.5px solid ${config.graphics.buttonColor}`,
+                                    color: '#FFFFFF',
+                                    borderRadius: b.radius,
+                                  }
+                                : {
+                                    backgroundColor: config.graphics.buttonColor,
+                                    color: '#FFFFFF',
+                                    borderRadius: b.radius,
+                                  }
+                            }
+                          >
+                            Action
+                          </span>
+                          <span className="text-xs text-slate-300 font-medium">{b.label}</span>
                         </button>
-                      ))}
-                    </div>
+                      );
+                    })}
                   </div>
 
-                  <div>
-                    <div className="flex items-center justify-between text-xs mb-2">
-                      <span className="font-medium text-slate-300">
-                        Arrondissement des angles (cartes & blocs) :
-                      </span>
+                  <div className="pt-1 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-300">Arrondi des cartes et encadrés</span>
                       <span className="font-mono-tech text-indigo-300">
                         {config.graphics.borderRadius} px
                       </span>
@@ -1308,182 +1813,166 @@ export const ConfiguratorPage: React.FC = () => {
                     <input
                       type="range"
                       min={0}
-                      max={30}
+                      max={28}
                       step={2}
                       value={config.graphics.borderRadius}
                       onChange={(e) =>
                         setConfig((prev) => ({
                           ...prev,
-                          graphics: {
-                            ...prev.graphics,
-                            borderRadius: Number(e.target.value),
-                          },
+                          graphics: { ...prev.graphics, borderRadius: Number(e.target.value) },
                         }))
                       }
                       className="w-full accent-indigo-500 cursor-pointer"
                     />
                   </div>
+                </section>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Espacement des éléments :
-                    </label>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {(
-                        [
-                          { id: 'compact', label: 'Compact' },
-                          { id: 'normal', label: 'Standard' },
-                          { id: 'spacious', label: 'Aéré' },
-                          { id: 'editorial', label: 'Éditorial' },
-                        ] as { id: SpacingPreset; label: string }[]
-                      ).map((sp) => (
+                {/* 3.4 Style du menu & Navigation avec schémas visuels */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-5">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-base font-bold text-white">
+                      4. Style de menu & barre de navigation
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Sélectionnez l’organisation de l’en-tête de votre futur site :
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {(
+                      [
+                        { id: 'classic', label: 'Classique', sub: 'Logo à gauche, liens à droite' },
+                        { id: 'floating', label: ' Barre flottante', sub: 'Capsule détachée moderne' },
+                        { id: 'centered', label: 'Centré éditorial', sub: 'Marque au centre' },
+                        { id: 'split', label: 'Double bandeau', sub: 'Barre coordonnées + menu' },
+                        { id: 'minimal', label: 'Minimaliste', sub: 'Logo + menu compact épuré' },
+                      ] as { id: MenuStyle; label: string; sub: string }[]
+                    ).map((m) => {
+                      const active = config.graphics.menuStyle === m.id;
+                      return (
                         <button
-                          key={sp.id}
+                          key={m.id}
                           type="button"
                           onClick={() =>
                             setConfig((prev) => ({
                               ...prev,
-                              graphics: { ...prev.graphics, spacing: sp.id },
+                              graphics: { ...prev.graphics, menuStyle: m.id },
                             }))
                           }
-                          className={`py-2 px-2.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                            config.graphics.spacing === sp.id
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
+                          className={`p-3.5 rounded-xl border text-left space-y-2.5 transition-all cursor-pointer ${
+                            active
+                              ? 'bg-white/[0.08] border-indigo-400'
+                              : 'bg-[#07090F] border-white/10 hover:border-white/25'
                           }`}
                         >
-                          {sp.label}
+                          {/* Visual Header Diagram */}
+                          <div className="h-7 rounded-md bg-white/[0.04] border border-white/[0.08] px-2 flex items-center justify-between">
+                            {m.id === 'centered' ? (
+                              <>
+                                <span className="w-4 h-1 rounded bg-white/30" />
+                                <span className="w-6 h-1.5 rounded bg-indigo-400" />
+                                <span className="w-4 h-1 rounded bg-white/30" />
+                              </>
+                            ) : m.id === 'minimal' ? (
+                              <>
+                                <span className="w-5 h-1.5 rounded bg-indigo-400" />
+                                <span className="w-3 h-1.5 rounded bg-white/50" />
+                              </>
+                            ) : (
+                              <>
+                                <span className="w-5 h-1.5 rounded bg-indigo-400" />
+                                <div className="flex gap-1">
+                                  <span className="w-3 h-1 rounded bg-white/35" />
+                                  <span className="w-3 h-1 rounded bg-white/35" />
+                                  <span className="w-4 h-1.5 rounded bg-white/70" />
+                                </div>
+                              </>
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-xs font-semibold text-white">{m.label}</div>
+                            <div className="text-[11px] text-slate-400">{m.sub}</div>
+                          </div>
                         </button>
-                      ))}
-                    </div>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 3.5 Composition des sections, espacements & effets */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-5">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-base font-bold text-white">
+                      5. Mise en scène des sections, espacements & effets
+                    </h2>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Style du menu de navigation :
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Hero Layout */}
+                  <div className="space-y-2">
+                    <span className="text-xs text-slate-300 font-medium">
+                      Disposition de la section d’accueil (Hero)
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       {(
                         [
-                          { id: 'classic', label: 'Classique aligné' },
-                          { id: 'centered', label: 'Centré éditorial' },
-                          { id: 'floating', label: 'Barre flottante moderne' },
-                          { id: 'minimal', label: 'Minimaliste (Menu tiroir)' },
-                          { id: 'split', label: 'Double barre avec coordonnées' },
-                        ] as { id: MenuStyle; label: string }[]
-                      ).map((ms) => (
-                        <button
-                          key={ms.id}
-                          type="button"
-                          onClick={() =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              graphics: { ...prev.graphics, menuStyle: ms.id },
-                            }))
-                          }
-                          className={`py-2.5 px-3 rounded-lg text-xs font-medium border text-left cursor-pointer ${
-                            config.graphics.menuStyle === ms.id
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
-                          }`}
-                        >
-                          {ms.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Options avancées de mise en scène & bandeau d'annonce */}
-                <div className="p-4 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
-                    Mise en scène avancée & Bandeau promotionnel
-                  </h2>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Ambiance générale du site :
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {(
-                        [
-                          { id: 'dark', label: 'Sombre Premium', bg: '#0B0F19', txt: '#F8FAFC' },
-                          { id: 'light', label: 'Clair Lumineux', bg: '#F8FAFC', txt: '#0F172A' },
-                          { id: 'mixed', label: 'Mixte Contrasté', bg: '#0E1322', txt: '#F8FAFC' },
-                        ] as { id: ThemeTone; label: string; bg: string; txt: string }[]
-                      ).map((tm) => (
-                        <button
-                          key={tm.id}
-                          type="button"
-                          onClick={() =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              graphics: {
-                                ...prev.graphics,
-                                themeTone: tm.id,
-                                backgroundColor: tm.bg,
-                                textColor: tm.txt,
-                              },
-                            }))
-                          }
-                          className={`py-2 px-2.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                            (config.graphics.themeTone || 'dark') === tm.id
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
-                          }`}
-                        >
-                          {tm.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Disposition du haut d’accueil (Hero) :
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(
-                        [
-                          { id: 'split', label: 'Texte + Image côte à côte' },
-                          { id: 'centered', label: 'Centré grand impact' },
-                          { id: 'immersive', label: 'Plein écran immersif' },
-                          { id: 'minimal', label: 'Épuré direct (sans encart)' },
+                          { id: 'split', label: '2 colonnes' },
+                          { id: 'centered', label: 'Centré' },
+                          { id: 'minimal', label: 'Éditorial' },
+                          { id: 'immersive', label: 'Immersif' },
                         ] as { id: HeroLayoutStyle; label: string }[]
-                      ).map((hl) => (
-                        <button
-                          key={hl.id}
-                          type="button"
-                          onClick={() =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              graphics: { ...prev.graphics, heroLayout: hl.id },
-                            }))
-                          }
-                          className={`py-2 px-3 rounded-lg text-xs font-medium border text-left cursor-pointer ${
-                            (config.graphics.heroLayout || 'split') === hl.id
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
-                          }`}
-                        >
-                          {hl.label}
-                        </button>
-                      ))}
+                      ).map((hl) => {
+                        const active = (config.graphics.heroLayout || 'split') === hl.id;
+                        return (
+                          <button
+                            key={hl.id}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                graphics: { ...prev.graphics, heroLayout: hl.id },
+                              }))
+                            }
+                            className={`p-3 rounded-xl border text-center space-y-2 cursor-pointer ${
+                              active
+                                ? 'bg-white/[0.08] border-indigo-400 text-white'
+                                : 'bg-[#07090F] border-white/10 text-slate-300 hover:border-white/25'
+                            }`}
+                          >
+                            <div className="h-8 rounded bg-white/[0.04] p-1.5 flex items-center justify-center gap-1.5">
+                              {hl.id === 'split' && (
+                                <>
+                                  <span className="flex-1 h-full rounded-xs bg-white/30" />
+                                  <span className="flex-1 h-full rounded-xs bg-indigo-400/50" />
+                                </>
+                              )}
+                              {hl.id === 'centered' && (
+                                <span className="w-3/5 h-3 rounded-xs bg-indigo-400/60" />
+                              )}
+                              {hl.id === 'minimal' && (
+                                <span className="w-4/5 h-2.5 mr-auto rounded-xs bg-white/45" />
+                              )}
+                              {hl.id === 'immersive' && (
+                                <span className="w-full h-full rounded-xs bg-gradient-to-r from-indigo-500/40 to-white/20" />
+                              )}
+                            </div>
+                            <span className="text-xs font-medium block">{hl.label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-2">
-                        Style des blocs & cartes :
-                      </label>
-                      <div className="grid grid-cols-2 gap-1.5">
+                  {/* Card Surface & Spacing */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div className="space-y-2">
+                      <span className="text-xs text-slate-300 font-medium">Rendu des blocs</span>
+                      <div className="grid grid-cols-2 gap-2">
                         {(
                           [
-                            { id: 'glass', label: 'Verre dépoli' },
-                            { id: 'bordered', label: 'Bordure fine' },
-                            { id: 'elevated', label: 'Relief ombré' },
-                            { id: 'flat', label: 'Plat minimal' },
+                            { id: 'glass', label: 'Verre subtil' },
+                            { id: 'elevated', label: 'Surface pleine' },
+                            { id: 'bordered', label: 'Filet fin' },
+                            { id: 'flat', label: 'Sans cadre' },
                           ] as { id: CardVisualStyle; label: string }[]
                         ).map((cs) => (
                           <button
@@ -1495,10 +1984,10 @@ export const ConfiguratorPage: React.FC = () => {
                                 graphics: { ...prev.graphics, cardStyle: cs.id },
                               }))
                             }
-                            className={`py-2 px-2 rounded-lg text-[11px] font-medium border cursor-pointer ${
+                            className={`py-2 px-3 rounded-xl border text-xs font-medium cursor-pointer ${
                               (config.graphics.cardStyle || 'glass') === cs.id
-                                ? 'bg-indigo-600 border-indigo-400 text-white'
-                                : 'bg-[#080A12] border-white/10 text-slate-300'
+                                ? 'bg-white text-slate-950 border-white font-semibold'
+                                : 'bg-[#07090F] border-white/10 text-slate-300 hover:text-white'
                             }`}
                           >
                             {cs.label}
@@ -1507,84 +1996,147 @@ export const ConfiguratorPage: React.FC = () => {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-2">
-                        Effets & animations :
-                      </label>
-                      <div className="grid grid-cols-2 gap-1.5">
+                    <div className="space-y-2">
+                      <span className="text-xs text-slate-300 font-medium">
+                        Respiration & espacements
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
                         {(
                           [
-                            { id: 'none', label: 'Sobre (aucun)' },
-                            { id: 'subtle', label: 'Fluide discret' },
-                            { id: 'dynamic', label: 'Dynamique' },
-                            { id: 'showcase', label: 'Spectaculaire' },
-                          ] as { id: AnimationIntensity; label: string }[]
-                        ).map((al) => (
+                            { id: 'compact', label: 'Compact' },
+                            { id: 'normal', label: 'Équilibré' },
+                            { id: 'spacious', label: 'Aéré' },
+                            { id: 'editorial', label: 'Éditorial' },
+                          ] as { id: SpacingPreset; label: string }[]
+                        ).map((sp) => (
                           <button
-                            key={al.id}
+                            key={sp.id}
                             type="button"
                             onClick={() =>
                               setConfig((prev) => ({
                                 ...prev,
-                                graphics: { ...prev.graphics, animationLevel: al.id },
+                                graphics: { ...prev.graphics, spacing: sp.id },
                               }))
                             }
-                            className={`py-2 px-2 rounded-lg text-[11px] font-medium border cursor-pointer ${
-                              (config.graphics.animationLevel || 'subtle') === al.id
-                                ? 'bg-indigo-600 border-indigo-400 text-white'
-                                : 'bg-[#080A12] border-white/10 text-slate-300'
+                            className={`py-2 px-3 rounded-xl border text-xs font-medium cursor-pointer ${
+                              config.graphics.spacing === sp.id
+                                ? 'bg-white text-slate-950 border-white font-semibold'
+                                : 'bg-[#07090F] border-white/10 text-slate-300 hover:text-white'
                             }`}
                           >
-                            {al.label}
+                            {sp.label}
                           </button>
                         ))}
                       </div>
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Bandeau d’annonce en haut du site (optionnel — visible en direct !)
-                    </label>
-                    <input
-                      type="text"
-                      value={config.graphics.promoBannerText || ''}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          graphics: { ...prev.graphics, promoBannerText: e.target.value },
-                        }))
-                      }
-                      placeholder="Ex : Devis gratuit sous 24h • -10 % sur votre 1re commande"
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500"
-                    />
+                  {/* Subtle Effects & Optional Banner */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div className="space-y-1.5">
+                      <span className="text-xs text-slate-300 font-medium">
+                        Intensité des animations
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'none', label: 'Sobre' },
+                            { id: 'subtle', label: 'Discrète' },
+                            { id: 'dynamic', label: 'Fluide' },
+                          ] as { id: AnimationIntensity; label: string }[]
+                        ).map((an) => (
+                          <button
+                            key={an.id}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                graphics: { ...prev.graphics, animationLevel: an.id },
+                              }))
+                            }
+                            className={`py-2 px-2.5 rounded-xl border text-xs font-medium cursor-pointer ${
+                              (config.graphics.animationLevel || 'subtle') === an.id
+                                ? 'bg-white text-slate-950 border-white font-semibold'
+                                : 'bg-[#07090F] border-white/10 text-slate-300'
+                            }`}
+                          >
+                            {an.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-slate-300 font-medium">
+                        Bandeau d’annonce en haut du site (optionnel)
+                      </label>
+                      <input
+                        type="text"
+                        value={config.graphics.promoBannerText || ''}
+                        onChange={(e) =>
+                          setConfig((prev) => ({
+                            ...prev,
+                            graphics: { ...prev.graphics, promoBannerText: e.target.value },
+                          }))
+                        }
+                        placeholder="Ex. Devis sous 24h • Ouvert du mardi au samedi"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                      />
+                    </div>
                   </div>
-                </div>
+                </section>
               </div>
             )}
 
-            {/* ÉTAPE 4 : STRUCTURE DU SITE (PAGES) */}
+            {/* ===============================================================
+                ÉTAPE 4 : STRUCTURE & PAGES DU SITE
+            =============================================================== */}
             {step === 4 && (
-              <div className="space-y-6">
-                <div>
-                  <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                    Étape 4 sur 7
-                  </span>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                    Arborescence & Pages de votre site
+              <div className="space-y-6 animate-fade-up">
+                <div className="space-y-2">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                    Composez l’arborescence de vos pages
                   </h1>
-                  <p className="text-sm text-slate-400 mt-1">
-                    Activez les pages souhaitées, créez des pages sur mesure et réorganisez l’ordre
-                    du menu. ({priceBreakdown.includedPages} pages incluses dans votre socle).
+                  <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                    Votre formule{' '}
+                    <strong className="text-white">{priceBreakdown.recommendedTier.name}</strong>{' '}
+                    inclut{' '}
+                    <strong className="text-white">{priceBreakdown.includedPages} pages</strong>.
+                    Chaque page au-delà est facturée{' '}
+                    <strong className="text-indigo-300">
+                      +{priceBreakdown.recommendedTier.extraPagePrice}{' '}
+                      {catalog.settings.currencySymbol} HT
+                    </strong>
+                    .
                   </p>
                 </div>
 
-                {/* Sélection rapide des pages standards */}
-                <div className="p-4 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-3">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    Catalogue des pages standards
+                {/* Page Quota Meter */}
+                <div className="p-4 rounded-2xl surface-card flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm text-slate-200">
+                    Pages sélectionnées :{' '}
+                    <strong className="font-mono-tech text-white">{config.pages.length}</strong> /{' '}
+                    {priceBreakdown.includedPages} incluses
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-lg font-mono-tech text-xs font-semibold ${
+                      priceBreakdown.extraPagesCount > 0
+                        ? 'bg-indigo-500/15 text-indigo-200'
+                        : 'bg-emerald-500/15 text-emerald-300'
+                    }`}
+                  >
+                    {priceBreakdown.extraPagesCount > 0
+                      ? `${priceBreakdown.extraPagesCount} page(s) supp. (+${priceBreakdown.extraPagesCost} ${catalog.settings.currencySymbol} HT)`
+                      : 'Toutes vos pages sont incluses (0 € supp.)'}
+                  </span>
+                </div>
+
+                {/* Standard Pages Selection */}
+                <div className="p-5 sm:p-6 rounded-2xl surface-card space-y-4">
+                  <h2 className="font-display text-base font-bold text-white">
+                    Pages disponibles en un clic
                   </h2>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {STANDARD_PAGE_TYPES.map((std) => {
                       const active = config.pages.some((p) => p.type === std.type);
                       return (
@@ -1593,129 +2145,71 @@ export const ConfiguratorPage: React.FC = () => {
                           type="button"
                           disabled={std.locked}
                           onClick={() => toggleStandardPage(std.type)}
-                          className={`px-3 py-2 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-all cursor-pointer ${
+                          className={`p-3.5 rounded-xl border text-left transition-all flex items-start justify-between gap-3 ${
+                            std.locked ? 'cursor-default' : 'cursor-pointer'
+                          } ${
                             active
-                              ? 'bg-indigo-500/20 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-400 hover:text-white'
-                          } ${std.locked ? 'opacity-80 cursor-default' : ''}`}
+                              ? 'bg-white/[0.07] border-indigo-400/60'
+                              : 'bg-[#07090F] border-white/10 hover:border-white/20'
+                          }`}
                         >
-                          {active ? (
-                            <Check className="w-3.5 h-3.5 text-indigo-400" />
-                          ) : (
-                            <Plus className="w-3.5 h-3.5" />
-                          )}
-                          <span>{std.title}</span>
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="text-sm font-semibold text-white">{std.title}</div>
+                            <div className="text-xs text-slate-400 leading-snug">
+                              {std.description}
+                            </div>
+                          </div>
+                          <span
+                            className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 mt-0.5 ${
+                              active
+                                ? 'bg-indigo-500 text-white'
+                                : 'bg-white/[0.05] text-transparent border border-white/15'
+                            }`}
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Ajout d'une page personnalisée */}
-                <form
-                  onSubmit={addCustomPage}
-                  className="p-4 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-3"
-                >
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                    Ajouter une page personnalisée
+                {/* Active Menu Order & Custom Page */}
+                <div className="p-5 sm:p-6 rounded-2xl surface-card space-y-4">
+                  <h2 className="font-display text-base font-bold text-white">
+                    Ordre d’affichage dans votre menu
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <input
-                      type="text"
-                      value={customPageTitle}
-                      onChange={(e) => setCustomPageTitle(e.target.value)}
-                      placeholder="Titre (ex : Notre Carte, Équipe, Presse...)"
-                      className="rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
-                    />
-                    <input
-                      type="text"
-                      value={customPageDesc}
-                      onChange={(e) => setCustomPageDesc(e.target.value)}
-                      placeholder="Objectif ou contenu de la page (optionnel)"
-                      className="rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Ajouter cette page au menu</span>
-                  </button>
-                </form>
-
-                {/* Liste ordonnée avec Drag & Drop + boutons Haut/Bas tactiles */}
-                <div className="p-4 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                      Ordre du menu ({config.pages.length} pages actives)
-                    </h2>
-                    <span className="text-[11px] text-slate-400">
-                      Glissez ou utilisez ↑ ↓ pour réorganiser
-                    </span>
-                  </div>
-
                   <div className="space-y-2">
                     {config.pages.map((p, idx) => (
                       <div
                         key={p.id}
-                        draggable
-                        onDragStart={() => setDraggedPageIdx(idx)}
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={() => {
-                          if (draggedPageIdx === null || draggedPageIdx === idx) return;
-                          setConfig((prev) => {
-                            const next = [...prev.pages];
-                            const [moved] = next.splice(draggedPageIdx, 1);
-                            next.splice(idx, 0, moved);
-                            return { ...prev, pages: next };
-                          });
-                          setDraggedPageIdx(null);
-                        }}
-                        className="p-3 rounded-xl bg-[#080A12] border border-white/10 flex items-center justify-between gap-2"
+                        className="px-3.5 py-2.5 rounded-xl bg-[#07090F] border border-white/10 flex items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          <GripVertical className="w-4 h-4 text-slate-500 shrink-0 cursor-grab" />
-                          <span className="w-5 h-5 rounded bg-white/[0.06] text-[10px] font-mono-tech flex items-center justify-center text-slate-400 shrink-0">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="w-6 h-6 rounded-md bg-white/[0.05] font-mono-tech text-xs text-slate-400 flex items-center justify-center shrink-0">
                             {idx + 1}
                           </span>
-                          <input
-                            type="text"
-                            value={p.title}
-                            onChange={(e) => {
-                              const newTitle = e.target.value;
-                              setConfig((prev) => ({
-                                ...prev,
-                                pages: prev.pages.map((item) =>
-                                  item.id === p.id ? { ...item, title: newTitle } : item
-                                ),
-                              }));
-                            }}
-                            className="bg-transparent text-xs sm:text-sm font-medium text-white focus:outline-none focus:border-b focus:border-indigo-400 min-w-0 flex-1"
-                            aria-label={`Titre de la page ${p.title}`}
-                          />
-                          {p.type === 'custom' && (
-                            <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 shrink-0">
-                              Sur mesure
-                            </span>
-                          )}
+                          <span className="text-sm font-medium text-white truncate">{p.title}</span>
+                          <span className="text-xs font-mono-tech text-slate-500 hidden sm:inline">
+                            {p.slug}
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => movePage(idx, -1)}
                             disabled={idx === 0}
-                            className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-30 text-slate-300 cursor-pointer"
+                            onClick={() => movePage(idx, -1)}
+                            className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-25 text-slate-300 cursor-pointer"
                             aria-label="Monter la page"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => movePage(idx, 1)}
                             disabled={idx === config.pages.length - 1}
-                            className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-30 text-slate-300 cursor-pointer"
+                            onClick={() => movePage(idx, 1)}
+                            className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] disabled:opacity-25 text-slate-300 cursor-pointer"
                             aria-label="Descendre la page"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -1724,8 +2218,8 @@ export const ConfiguratorPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => removePageById(p.id)}
-                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 cursor-pointer"
-                              aria-label={`Supprimer ${p.title}`}
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 cursor-pointer"
+                              aria-label="Retirer la page"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1734,44 +2228,54 @@ export const ConfiguratorPage: React.FC = () => {
                       </div>
                     ))}
                   </div>
+
+                  {/* Add Custom Page */}
+                  <form onSubmit={addCustomPage} className="pt-3 border-t border-white/[0.07] flex flex-col sm:flex-row gap-2.5">
+                    <input
+                      type="text"
+                      value={customPageTitle}
+                      onChange={(e) => setCustomPageTitle(e.target.value)}
+                      placeholder="Ajouter une page sur mesure (ex. Nos partenaires)"
+                      className="flex-1 rounded-xl bg-[#07090F] border border-white/12 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-sm font-medium text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Ajouter</span>
+                    </button>
+                  </form>
                 </div>
               </div>
             )}
 
-            {/* ÉTAPE 5 : FONCTIONNALITÉS */}
+            {/* ===============================================================
+                ÉTAPE 5 : FONCTIONNALITÉS PAR CATÉGORIES (INCLUSES VS OPTIONS)
+            =============================================================== */}
             {step === 5 && (
-              <div className="space-y-5">
-                <div>
-                  <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                    Étape 5 sur 7
-                  </span>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                    Fonctionnalités & Modules interactifs
+              <div className="space-y-6 animate-fade-up">
+                <div className="space-y-2">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                    Sélectionnez vos fonctionnalités
                   </h1>
-                  <p className="text-sm text-slate-400 mt-1">
-                    Activez individuellement chaque brique fonctionnelle souhaitée sur votre site.
+                  <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                    Les fonctionnalités essentielles sont incluses sans surcoût. Ajoutez uniquement
+                    les options utiles à votre activité : chaque tarif s’affiche en toute clarté.
                   </p>
                 </div>
 
-                {/* Category Filter */}
+                {/* Category Filter Tabs */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                  {[
-                    { id: 'all', label: 'Toutes' },
-                    { id: 'essentiel', label: 'Essentiel' },
-                    { id: 'contenu', label: 'Contenu & Média' },
-                    { id: 'interaction', label: 'Réservation & Interaction' },
-                    { id: 'commerce', label: 'E-commerce' },
-                    { id: 'espace-membre', label: 'Espace client' },
-                    { id: 'croissance', label: 'Croissance & International' },
-                  ].map((cat) => (
+                  {FEATURE_CATEGORIES.map((cat) => (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => setFeatureCat(cat.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+                      className={`px-3.5 py-2 rounded-xl text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                         featureCat === cat.id
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-[#0C0F1A] text-slate-400 border border-white/10 hover:text-white'
+                          ? 'bg-white text-slate-950 font-semibold'
+                          : 'bg-white/[0.04] text-slate-300 hover:text-white border border-white/[0.07]'
                       }`}
                     >
                       {cat.label}
@@ -1779,79 +2283,169 @@ export const ConfiguratorPage: React.FC = () => {
                   ))}
                 </div>
 
-                <div className="space-y-2.5">
-                  {activeFeatures
-                    .filter((f) => featureCat === 'all' || f.category === featureCat)
-                    .map((feat) => {
-                      const checked = config.features.includes(feat.slug);
-                      return (
-                        <button
-                          key={feat.slug}
-                          type="button"
-                          onClick={() => toggleFeature(feat.slug)}
-                          className={`w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-4 ${
-                            checked
-                              ? 'bg-indigo-500/15 border-indigo-400'
-                              : 'bg-[#0C0F1A] border-white/10 hover:border-white/25'
-                          }`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <span
-                              className={`mt-0.5 w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                                checked
-                                  ? 'bg-indigo-500 border-indigo-400 text-white'
-                                  : 'border-white/25 bg-[#080A12]'
-                              }`}
-                            >
-                              {checked && <Check className="w-3.5 h-3.5" />}
-                            </span>
-                            <div className="space-y-1">
-                              <div className="font-display font-semibold text-sm text-white">
-                                {feat.name}
+                {/* Group 1: Included Features (0 €) */}
+                {includedCatalogFeatures.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-emerald-300">
+                        Fonctionnalités incluses (0 {catalog.settings.currencySymbol})
+                      </h2>
+                      <span className="text-xs text-slate-400">Sans supplément</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {includedCatalogFeatures.map((feat) => {
+                        const checked = config.features.includes(feat.slug);
+                        const utility =
+                          FEATURE_UTILITY[feat.slug] || 'Fonctionnalité socle de votre site';
+                        return (
+                          <button
+                            key={feat.slug}
+                            type="button"
+                            onClick={() => toggleFeature(feat.slug)}
+                            className={`p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-3 cursor-pointer ${
+                              checked
+                                ? 'bg-emerald-500/[0.08] border-emerald-400/45'
+                                : 'surface-card hover:border-white/20'
+                            }`}
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <span className="font-display font-bold text-sm text-white">
+                                  {feat.name}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 font-mono-tech text-[11px] font-semibold shrink-0">
+                                  Inclus
+                                </span>
+                              </div>
+                              <div className="text-xs font-medium text-indigo-300">{utility}</div>
+                              <p className="text-xs text-slate-400 leading-relaxed">
+                                {feat.description}
+                              </p>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06]">
+                              <span className="text-slate-400">
+                                {PREVIEWABLE_FEATURES.has(feat.slug)
+                                  ? 'Visible dans l’aperçu en direct'
+                                  : 'Configuré lors de la création'}
+                              </span>
+                              <span
+                                className={`font-semibold ${
+                                  checked ? 'text-emerald-300' : 'text-slate-400'
+                                }`}
+                              >
+                                {checked ? '✓ Activé' : 'Activer'}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Group 2: Optional Paid Features */}
+                {paidCatalogFeatures.length > 0 && (
+                  <div className="space-y-3 pt-2">
+                    <div className="flex items-center justify-between">
+                      <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-slate-200">
+                        Options complémentaires à la carte
+                      </h2>
+                      <span className="text-xs text-slate-400">
+                        Recommandations pour « {activeCategoryObj.title} » signalées
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {paidCatalogFeatures.map((feat) => {
+                        const checked = config.features.includes(feat.slug);
+                        const isRecommended = activeCategoryObj.recommendedFeatureSlugs.includes(
+                          feat.slug
+                        );
+                        const utility =
+                          FEATURE_UTILITY[feat.slug] || 'Module métier complémentaire';
+
+                        return (
+                          <button
+                            key={feat.slug}
+                            type="button"
+                            onClick={() => toggleFeature(feat.slug)}
+                            className={`p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-3 cursor-pointer ${
+                              checked
+                                ? 'surface-elevated ring-2 ring-indigo-400/75'
+                                : 'surface-card hover:border-white/20'
+                            }`}
+                          >
+                            <div className="space-y-1.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="space-y-1">
+                                  <span className="font-display font-bold text-sm text-white block">
+                                    {feat.name}
+                                  </span>
+                                  {isRecommended && (
+                                    <span className="inline-block px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 text-[10.5px] font-medium">
+                                      Pertinent pour votre secteur
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="px-2.5 py-0.5 rounded-md bg-white/[0.06] text-white font-mono-tech text-xs font-semibold shrink-0">
+                                  +{feat.price} {catalog.settings.currencySymbol} HT
+                                </span>
+                              </div>
+
+                              <div className="text-xs font-medium text-indigo-300 pt-0.5">
+                                {utility}
                               </div>
                               <p className="text-xs text-slate-400 leading-relaxed">
                                 {feat.description}
                               </p>
                             </div>
-                          </div>
 
-                          <span className="font-mono-tech text-xs px-2.5 py-1 rounded-lg bg-white/[0.05] text-slate-200 shrink-0">
-                            {feat.includedInBase || feat.price === 0
-                              ? 'Inclus'
-                              : `+${feat.price} ${catalog.settings.currencySymbol}`}
-                          </span>
-                        </button>
-                      );
-                    })}
-                </div>
+                            <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06]">
+                              <span className="text-slate-400">
+                                {PREVIEWABLE_FEATURES.has(feat.slug)
+                                  ? 'Simulé dans l’aperçu'
+                                  : 'Intégré sur mesure'}
+                              </span>
+                              <span
+                                className={`font-semibold ${
+                                  checked ? 'text-indigo-300' : 'text-slate-400'
+                                }`}
+                              >
+                                {checked ? '✓ Sélectionné' : '+ Ajouter'}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* ÉTAPE 6 : IDENTITÉ DE L'ENTREPRISE & BRIEF COMPLET */}
+            {/* ===============================================================
+                ÉTAPE 6 : IDENTITÉ DE L'ENTREPRISE & DOMAINE (.FR / .COM)
+            =============================================================== */}
             {step === 6 && (
-              <div className="space-y-5">
-                <div>
-                  <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                    Étape 6 sur 7
-                  </span>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                    Toutes les infos de votre futur site
+              <div className="space-y-6 animate-fade-up">
+                <div className="space-y-2">
+                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                    Présentez votre entreprise
                   </h1>
-                  <p className="text-sm text-slate-400 mt-1">
-                    Remplissez simplement ce que vous avez sous la main : plus vous donnez de détails,
-                    plus votre site sera livré clé en main exactement comme vous l’imaginez.
+                  <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                    Renseignez les éléments qui apparaîtront sur votre site et choisissez votre
+                    adresse Internet. Vous pouvez compléter l’essentiel en une minute.
                   </p>
                 </div>
 
-                {/* BLOC 1 : IDENTITÉ & ZONE */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-sm font-display font-bold text-white">
-                    1. Votre activité & zone géographique
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {/* Essential Identity */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
-                        Nom de l’entreprise / Marque *
+                      <label className="block text-sm font-medium text-white mb-1.5">
+                        Nom de l’entreprise ou du projet
                       </label>
                       <input
                         type="text"
@@ -1862,13 +2456,14 @@ export const ConfiguratorPage: React.FC = () => {
                             company: { ...prev.company, companyName: e.target.value },
                           }))
                         }
-                        placeholder="Ex : Maison Valmont"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                        placeholder="Ex. Atelier Clarté"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                       />
                     </div>
+
                     <div>
-                      <label className="block text-xs font-medium text-slate-300 mb-1">
-                        Secteur / Métier précis
+                      <label className="block text-sm font-medium text-white mb-1.5">
+                        Secteur d’activité & ville
                       </label>
                       <input
                         type="text"
@@ -1879,54 +2474,16 @@ export const ConfiguratorPage: React.FC = () => {
                             company: { ...prev.company, sector: e.target.value },
                           }))
                         }
-                        placeholder="Ex : Plombier chauffagiste, Pizzeria, Salon..."
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                        placeholder="Ex. Menuiserie à Lyon"
+                        className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Ville principale & zone d’intervention (important pour ressortir sur Google)
+                    <label className="block text-sm font-medium text-white mb-1.5">
+                      Phrase d’accroche principale
                     </label>
-                    <input
-                      type="text"
-                      value={config.company.cityZone || ''}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: { ...prev.company, cityZone: e.target.value },
-                        }))
-                      }
-                      placeholder="Ex : Toulouse et 30 km autour / Toute la France"
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label className="block text-xs font-medium text-slate-300">
-                        Phrase d’accroche en haut du site
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const ideas = [
-                            `Votre référence en ${config.company.sector || 'qualité'} ${config.company.cityZone ? `à ${config.company.cityZone}` : 'près de chez vous'}.`,
-                            'Un savoir-faire exigeant, des résultats concrets et un accompagnement réactif.',
-                            'Qualité professionnelle, transparence totale et prise en charge rapide.',
-                          ];
-                          const pick = ideas[Math.floor(Math.random() * ideas.length)];
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: { ...prev.company, tagline: pick },
-                          }));
-                        }}
-                        className="text-[11px] text-indigo-300 hover:text-white underline cursor-pointer"
-                      >
-                        ✨ Me suggérer une accroche
-                      </button>
-                    </div>
                     <input
                       type="text"
                       value={config.company.tagline}
@@ -1936,14 +2493,14 @@ export const ConfiguratorPage: React.FC = () => {
                           company: { ...prev.company, tagline: e.target.value },
                         }))
                       }
-                      placeholder="Ex : Travaux soignés, délais tenus et devis gratuit sous 24h."
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                      placeholder="La promesse affichée en grand sur votre page d’accueil"
+                      className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Présentation rapide de votre entreprise & clientèle
+                    <label className="block text-sm font-medium text-white mb-1.5">
+                      Présentation de vos activités & points forts
                     </label>
                     <textarea
                       rows={3}
@@ -1954,505 +2511,99 @@ export const ConfiguratorPage: React.FC = () => {
                           company: { ...prev.company, description: e.target.value },
                         }))
                       }
-                      placeholder="Expliquez en quelques mots ce que vous faites, depuis quand, et ce qui vous différencie..."
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                      placeholder="Décrivez vos prestations principales, votre clientèle et ce qui fait la qualité de votre travail…"
+                      className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                     />
                   </div>
+                </section>
 
-                  {/* Upload Logo */}
-                  <div className="pt-1">
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Votre logo (si vous en avez déjà un)
-                    </label>
-                    <div className="flex flex-wrap items-center gap-3">
-                      {config.company.logoUrl && (
-                        <div className="relative p-2 rounded-xl bg-white/10 border border-white/15">
-                          <img
-                            src={config.company.logoUrl}
-                            alt="Logo importé"
-                            className="h-10 w-auto object-contain"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfig((prev) => ({
-                                ...prev,
-                                company: { ...prev.company, logoUrl: '' },
-                              }))
-                            }
-                            className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center text-xs cursor-pointer"
-                            aria-label="Retirer le logo"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      )}
-                      <label className="px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-xs font-medium text-white inline-flex items-center gap-2 cursor-pointer">
-                        {uploadingLogo ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Upload className="w-4 h-4 text-indigo-400" />
-                        )}
-                        <span>Importer mon logo (PNG, SVG, JPG, WEBP)</span>
-                        <input
-                          type="file"
-                          accept=".png,.jpg,.jpeg,.svg,.webp,.gif"
-                          onChange={handleLogoUpload}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                {/* BLOC 2 : CE QUE VOTRE SITE DOIT VENDRE & METTRE EN AVANT */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-sm font-display font-bold text-white">
-                    2. Vos offres, objectif commercial & arguments clients
-                  </h2>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Quel est le but n°1 de votre site ? (cliquez)
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SUGGESTED_GOALS.map((goal) => {
-                        const active = config.company.mainGoal === goal;
-                        return (
-                          <button
-                            key={goal}
-                            type="button"
-                            onClick={() =>
-                              setConfig((prev) => ({
-                                ...prev,
-                                company: { ...prev.company, mainGoal: goal },
-                              }))
-                            }
-                            className={`px-3 py-1.5 rounded-xl text-xs font-medium border cursor-pointer ${
-                              active
-                                ? 'bg-indigo-600 border-indigo-400 text-white'
-                                : 'bg-[#080A12] border-white/10 text-slate-300 hover:text-white'
-                            }`}
-                          >
-                            {goal}
-                          </button>
-                        );
-                      })}
-                    </div>
+                {/* Domain Choice (.own / .fr / .com) */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-4">
+                  <div className="space-y-1">
+                    <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
+                      <Globe className="w-4 h-4 text-indigo-400" />
+                      <span>Votre nom de domaine (.fr ou .com)</span>
+                    </h2>
+                    <p className="text-xs text-slate-400">
+                      Vous visualisez d’abord votre site sur un lien d’aperçu temporaire gratuit ;
+                      le domaine officiel est activé après validation.
+                    </p>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Texte du bouton principal du site (visible en direct dans l’aperçu)
-                    </label>
-                    <div className="flex flex-wrap gap-1.5 mb-2">
-                      {SUGGESTED_CTAS.map((cta) => (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {(
+                      [
+                        {
+                          ext: '.own' as const,
+                          slug: 'domain-setup',
+                          title: 'J’ai déjà mon domaine',
+                          priceLabel: 'Inclus (0 €)',
+                          sub: 'Connexion DNS & HTTPS inclus',
+                        },
+                        {
+                          ext: '.fr' as const,
+                          slug: 'domain-fr',
+                          title: 'Nouveau domaine .fr',
+                          priceLabel: '+12 € HT',
+                          sub: '1re année + HTTPS inclus',
+                        },
+                        {
+                          ext: '.com' as const,
+                          slug: 'domain-com',
+                          title: 'Nouveau domaine .com',
+                          priceLabel: '+18 € HT',
+                          sub: '1re année + HTTPS inclus',
+                        },
+                      ]
+                    ).map((opt) => {
+                      const isSelected = (config.company.domainExtension || '.own') === opt.ext;
+                      return (
                         <button
-                          key={cta}
+                          key={opt.ext}
                           type="button"
-                          onClick={() =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              company: { ...prev.company, primaryCtaText: cta },
-                            }))
-                          }
-                          className={`px-2.5 py-1 rounded-lg text-[11px] border cursor-pointer ${
-                            config.company.primaryCtaText === cta
-                              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200 font-semibold'
-                              : 'bg-[#080A12] border-white/10 text-slate-400 hover:text-white'
+                          onClick={() => {
+                            setConfig((prev) => {
+                              const withoutDomains = prev.features.filter(
+                                (f) =>
+                                  f !== 'domain-fr' && f !== 'domain-com' && f !== 'domain-setup'
+                              );
+                              return {
+                                ...prev,
+                                features: [...withoutDomains, opt.slug],
+                                company: {
+                                  ...prev.company,
+                                  domainExtension: opt.ext,
+                                  domainStatus:
+                                    opt.ext === '.own' ? 'already_have' : 'need_new',
+                                },
+                              };
+                            });
+                          }}
+                          className={`p-3.5 rounded-xl border text-left space-y-1 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-white/[0.08] border-indigo-400'
+                              : 'bg-[#07090F] border-white/10 hover:border-white/25'
                           }`}
                         >
-                          {cta}
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-white">{opt.title}</span>
+                            <span className="font-mono-tech text-[11px] text-indigo-300 font-semibold">
+                              {opt.priceLabel}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-400">{opt.sub}</p>
                         </button>
-                      ))}
-                    </div>
-                    <input
-                      type="text"
-                      value={config.company.primaryCtaText || ''}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: { ...prev.company, primaryCtaText: e.target.value },
-                        }))
-                      }
-                      placeholder="Ou écrivez votre propre bouton (ex : Réserver ma table)"
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
-                    />
+                      );
+                    })}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1">
-                      Vos prestations, formules ou produits phares (avec vos prix si vous voulez les afficher)
+                    <label className="block text-xs text-slate-300 mb-1.5">
+                      Adresse Internet souhaitée (modifiable à tout moment)
                     </label>
-                    <textarea
-                      rows={3}
-                      value={config.company.keyServices || ''}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: { ...prev.company, keyServices: e.target.value },
-                        }))
-                      }
-                      placeholder="Ex : Coupe + Barbe 25€, Coloration 45€ / Ou : Dépannage urgent, Installation climatisation, Entretien annuel..."
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Vos points forts & garanties à afficher sur le site (cochez tout ce qui vous correspond)
-                    </label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SUGGESTED_TRUST_BADGES.map((badge) => {
-                        const current = config.company.trustBadges || [];
-                        const active = current.includes(badge);
-                        return (
-                          <button
-                            key={badge}
-                            type="button"
-                            onClick={() =>
-                              setConfig((prev) => {
-                                const list = prev.company.trustBadges || [];
-                                const next = list.includes(badge)
-                                  ? list.filter((b) => b !== badge)
-                                  : [...list, badge];
-                                return {
-                                  ...prev,
-                                  company: { ...prev.company, trustBadges: next },
-                                };
-                              })
-                            }
-                            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1.5 cursor-pointer ${
-                              active
-                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                                : 'bg-[#080A12] border-white/10 text-slate-400 hover:text-white'
-                            }`}
-                          >
-                            {active && <Check className="w-3 h-3 text-emerald-400" />}
-                            <span>{badge}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Ton souhaité pour les textes de votre site :
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        'Professionnel & rassurant',
-                        'Chaleureux & humain',
-                        'Haut de gamme & prestigieux',
-                        'Dynamique & vendeur',
-                      ].map((tone) => (
-                        <button
-                          key={tone}
-                          type="button"
-                          onClick={() =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              company: { ...prev.company, toneOfVoice: tone },
-                            }))
-                          }
-                          className={`py-2 px-3 rounded-lg text-xs font-medium border text-left cursor-pointer ${
-                            (config.company.toneOfVoice || 'Professionnel & rassurant') === tone
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
-                          }`}
-                        >
-                          {tone}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* BLOC 3 : COORDONNÉES, HORAIRES, WHATSAPP & RÉSEAUX */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-sm font-display font-bold text-white">
-                    3. Coordonnées, Horaires & Réseaux sociaux
-                  </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">
-                        Votre prénom & nom
-                      </label>
-                      <input
-                        type="text"
-                        value={config.company.contactName}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: { ...prev.company, contactName: e.target.value },
-                          }))
-                        }
-                        placeholder="Prénom & Nom"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">Adresse e-mail</label>
-                      <input
-                        type="email"
-                        value={config.company.email}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: { ...prev.company, email: e.target.value },
-                          }))
-                        }
-                        placeholder="contact@entreprise.fr"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">
-                        Téléphone affiché sur le site
-                      </label>
-                      <input
-                        type="tel"
-                        value={config.company.phone}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: { ...prev.company, phone: e.target.value },
-                          }))
-                        }
-                        placeholder="06 00 00 00 00"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">
-                        Numéro WhatsApp (si bouton WhatsApp souhaité)
-                      </label>
-                      <input
-                        type="tel"
-                        value={config.company.whatsapp || ''}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: { ...prev.company, whatsapp: e.target.value },
-                          }))
-                        }
-                        placeholder="06 00 00 00 00"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">Adresse postale</label>
-                      <input
-                        type="text"
-                        value={config.company.address}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: { ...prev.company, address: e.target.value },
-                          }))
-                        }
-                        placeholder="Rue, Code postal, Ville"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">
-                        Horaires d’ouverture
-                      </label>
-                      <input
-                        type="text"
-                        value={config.company.openingHours || ''}
-                        onChange={(e) =>
-                          setConfig((prev) => ({
-                            ...prev,
-                            company: { ...prev.company, openingHours: e.target.value },
-                          }))
-                        }
-                        placeholder="Ex : Lun–Sam 9h–19h"
-                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <input
-                      type="text"
-                      value={config.company.socials.instagram}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: {
-                            ...prev.company,
-                            socials: { ...prev.company.socials, instagram: e.target.value },
-                          },
-                        }))
-                      }
-                      placeholder="Instagram (@votrecompte ou lien)"
-                      className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-                    />
-                    <input
-                      type="text"
-                      value={config.company.socials.tiktok || ''}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: {
-                            ...prev.company,
-                            socials: { ...prev.company.socials, tiktok: e.target.value },
-                          },
-                        }))
-                      }
-                      placeholder="TikTok (@votrecompte ou lien)"
-                      className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-                    />
-                    <input
-                      type="text"
-                      value={config.company.socials.googleMapsUrl || ''}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: {
-                            ...prev.company,
-                            socials: { ...prev.company.socials, googleMapsUrl: e.target.value },
-                          },
-                        }))
-                      }
-                      placeholder="Lien Fiche Google / Google Maps (pour vos avis)"
-                      className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-                    />
-                    <input
-                      type="text"
-                      value={config.company.socials.linkedin}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: {
-                            ...prev.company,
-                            socials: { ...prev.company.socials, linkedin: e.target.value },
-                          },
-                        }))
-                      }
-                      placeholder="Lien LinkedIn"
-                      className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-                    />
-                    <input
-                      type="text"
-                      value={config.company.socials.facebook}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: {
-                            ...prev.company,
-                            socials: { ...prev.company.socials, facebook: e.target.value },
-                          },
-                        }))
-                      }
-                      placeholder="Lien Facebook / Autre"
-                      className="rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-                    />
-                  </div>
-                </div>
-
-                {/* BLOC 4 : NOM DE DOMAINE (.FR / .COM), TEXTES/PHOTOS CLÉ EN MAIN & INSPIRATIONS */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-sm font-display font-bold text-white">
-                    4. Fin de votre adresse web (.fr ou .com), textes & photos
-                  </h2>
-
-                  {/* Choix clair .fr vs .com vs Déjà propriétaire */}
-                  <div>
-                    <label className="block text-xs font-medium text-slate-300 mb-2">
-                      Quelle fin d’adresse souhaitez-vous pour votre site officiel ?
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {(
-                        [
-                          {
-                            ext: '.fr' as const,
-                            feat: 'domain-fr',
-                            status: 'need_new' as const,
-                            title: 'Domaine en .fr',
-                            sub: 'France officiel (env. 5 à 15 €)',
-                            badge: '+12 €',
-                          },
-                          {
-                            ext: '.com' as const,
-                            feat: 'domain-com',
-                            status: 'need_new' as const,
-                            title: 'Domaine en .com',
-                            sub: 'International (env. 10 à 20 €)',
-                            badge: '+18 €',
-                          },
-                          {
-                            ext: '.own' as const,
-                            feat: 'domain-setup',
-                            status: 'already_have' as const,
-                            title: 'J’ai déjà le mien',
-                            sub: 'Connexion incluse',
-                            badge: '0 €',
-                          },
-                        ]
-                      ).map((opt) => {
-                        const currentExt = config.company.domainExtension || '.fr';
-                        const active = currentExt === opt.ext;
-                        return (
-                          <button
-                            key={opt.ext}
-                            type="button"
-                            onClick={() =>
-                              setConfig((prev) => {
-                                const cleanedFeatures = prev.features.filter(
-                                  (f) => !['domain-fr', 'domain-com', 'domain-setup'].includes(f)
-                                );
-                                const rawRoot = (prev.company.domainName || '')
-                                  .replace(/^https?:\/\//, '')
-                                  .replace(/^www\./, '')
-                                  .replace(/\.(fr|com|net|org)$/i, '');
-                                const nextDomain =
-                                  rawRoot && opt.ext !== '.own'
-                                    ? `${rawRoot}${opt.ext}`
-                                    : prev.company.domainName || '';
-                                return {
-                                  ...prev,
-                                  features: [...cleanedFeatures, opt.feat],
-                                  company: {
-                                    ...prev.company,
-                                    domainExtension: opt.ext,
-                                    domainStatus: opt.status,
-                                    domainName: nextDomain,
-                                  },
-                                };
-                              })
-                            }
-                            className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-1 ${
-                              active
-                                ? 'bg-emerald-500/20 border-emerald-400 text-white'
-                                : 'bg-[#080A12] border-white/10 text-slate-300 hover:border-white/25'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-display font-bold text-xs text-white">
-                                {opt.title}
-                              </span>
-                              <span className="font-mono-tech text-[11px] font-bold text-emerald-300">
-                                {opt.badge}
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-slate-400">{opt.sub}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1">
-                      Nom souhaité pour votre adresse Internet
-                    </label>
-                    <div className="flex items-center rounded-xl bg-[#080A12] border border-white/15 overflow-hidden">
-                      <span className="px-3 py-2 text-xs font-mono-tech text-slate-400 bg-white/[0.03] border-r border-white/10">
-                        https://www.
+                    <div className="flex items-center rounded-xl bg-[#07090F] border border-white/12 overflow-hidden">
+                      <span className="px-3 py-2.5 text-xs font-mono-tech text-slate-500 border-r border-white/10">
+                        www.
                       </span>
                       <input
                         type="text"
@@ -2466,7 +2617,7 @@ export const ConfiguratorPage: React.FC = () => {
                             .replace(/^https?:\/\//, '')
                             .replace(/^www\./, '')
                             .replace(/\s+/g, '-');
-                          const ext = config.company.domainExtension || '.fr';
+                          const ext = config.company.domainExtension || '.own';
                           const full =
                             clean && ext !== '.own' && !clean.includes('.')
                               ? `${clean}${ext}`
@@ -2477,135 +2628,69 @@ export const ConfiguratorPage: React.FC = () => {
                           }));
                         }}
                         placeholder="votre-entreprise"
-                        className="flex-1 bg-transparent px-3 py-2 text-xs sm:text-sm text-white font-mono-tech outline-none"
+                        className="flex-1 bg-transparent px-3 py-2.5 text-sm text-white font-mono-tech outline-none"
                       />
-                      {config.company.domainExtension !== '.own' && (
-                        <span className="px-3 py-2 text-xs font-mono-tech font-bold text-emerald-300 bg-emerald-500/10 border-l border-white/10">
-                          {config.company.domainExtension || '.fr'}
+                      {config.company.domainExtension && config.company.domainExtension !== '.own' && (
+                        <span className="px-3 py-2.5 text-xs font-mono-tech font-bold text-indigo-300 bg-indigo-500/10 border-l border-white/10">
+                          {config.company.domainExtension}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-emerald-300/90 mt-1.5 leading-relaxed">
-                      ✓ <strong>Zéro avance inutile :</strong> vous testez d’abord votre site complet sur un lien d’aperçu temporaire gratuit. Dès votre validation et règlement, nous activons votre adresse officielle en <strong>{config.company.domainExtension === '.com' ? '.com' : '.fr'}</strong> !
-                    </p>
                   </div>
+                </section>
 
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1.5">
-                      Comment souhaitez-vous gérer les textes et les photos du site ?
-                    </label>
-                    <div className="grid grid-cols-1 gap-2">
-                      {(
-                        [
-                          {
-                            id: 'need_all_turnkey',
-                            label: 'Clé en main 100 % : rédigez tous mes textes et choisissez de belles photos pro pour moi',
-                          },
-                          {
-                            id: 'need_help_texts',
-                            label: 'Je donne quelques infos/photos et vous améliorez tout proprement',
-                          },
-                          {
-                            id: 'have_all',
-                            label: 'Je fournis moi-même tous mes textes et mes propres photos',
-                          },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            setConfig((prev) => ({
-                              ...prev,
-                              company: { ...prev.company, contentReadiness: opt.id },
-                            }))
-                          }
-                          className={`py-2.5 px-3.5 rounded-xl text-xs font-medium border text-left cursor-pointer ${
-                            (config.company.contentReadiness || 'need_help_texts') === opt.id
-                              ? 'bg-indigo-600 border-indigo-400 text-white'
-                              : 'bg-[#080A12] border-white/10 text-slate-300'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1">
-                      Sites exemples que vous aimez (concurrents, inspirations — optionnel)
-                    </label>
-                    <input
-                      type="text"
-                      value={config.company.referenceUrls || ''}
-                      onChange={(e) =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          company: { ...prev.company, referenceUrls: e.target.value },
-                        }))
-                      }
-                      placeholder="Ex : j'aime bien le style de apple.com ou tel concurrent..."
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs sm:text-sm text-white"
-                    />
-                  </div>
-                </div>
-
-                {/* Upload Photos & Documents utiles au projet */}
-                <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4">
-                  <h2 className="text-sm font-display font-bold text-white">
-                    Photos & Documents utiles au projet
+                {/* Logo & Visual Uploads */}
+                <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-4">
+                  <h2 className="font-display text-base font-bold text-white">
+                    Logo & visuels existants <span className="text-xs font-normal text-slate-400">(facultatif)</span>
                   </h2>
-                  <p className="text-xs text-slate-400">
-                    Ajoutez vos photos d’illustration (intégrées dans l’aperçu) ou votre cahier des
-                    charges, charte graphique, menus PDF...
-                  </p>
-
-                  <div className="flex flex-wrap gap-2.5">
-                    <label className="px-3.5 py-2.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-xs font-medium text-indigo-200 inline-flex items-center gap-2 cursor-pointer">
-                      <ImageIcon className="w-4 h-4" />
-                      <span>Ajouter des photos</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="p-4 rounded-xl bg-[#07090F] border border-dashed border-white/15 hover:border-indigo-400/50 flex items-center gap-3 cursor-pointer transition-colors">
+                      <Upload className="w-5 h-5 text-indigo-400 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-white">
+                          {uploadingLogo ? 'Importation…' : 'Importer votre logo'}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          PNG, SVG, JPG ou WEBP
+                        </div>
+                      </div>
                       <input
                         type="file"
-                        multiple
-                        accept=".png,.jpg,.jpeg,.webp,.gif"
-                        onChange={(e) => handleProjectFilesUpload(e, 'photo')}
+                        accept=".png,.jpg,.jpeg,.webp,.svg"
+                        onChange={handleLogoUpload}
                         className="hidden"
                       />
                     </label>
 
-                    <label className="px-3.5 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/15 text-xs font-medium text-slate-200 inline-flex items-center gap-2 cursor-pointer">
-                      {uploadingDocs ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <FileUp className="w-4 h-4 text-cyan-400" />
-                      )}
-                      <span>Joindre des documents (PDF, DOC, ZIP...)</span>
+                    <label className="p-4 rounded-xl bg-[#07090F] border border-dashed border-white/15 hover:border-indigo-400/50 flex items-center gap-3 cursor-pointer transition-colors">
+                      <Upload className="w-5 h-5 text-indigo-400 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-white">
+                          {uploadingDocs ? 'Envoi…' : 'Joindre photos ou cahier des charges'}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate">
+                          Photos, PDF, Word (max 10 Mo)
+                        </div>
+                      </div>
                       <input
                         type="file"
                         multiple
-                        accept=".pdf,.doc,.docx,.txt,.md,.csv,.zip,.png,.jpg,.jpeg"
-                        onChange={(e) => handleProjectFilesUpload(e, 'document')}
+                        accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx,.txt,.zip"
+                        onChange={(e) => handleProjectFilesUpload(e, 'photo')}
                         className="hidden"
                       />
                     </label>
                   </div>
 
                   {config.company.documents.length > 0 && (
-                    <ul className="space-y-2 pt-2">
+                    <div className="flex flex-wrap gap-2 pt-1">
                       {config.company.documents.map((doc) => (
-                        <li
+                        <span
                           key={doc.id}
-                          className="px-3 py-2 rounded-xl bg-[#080A12] border border-white/10 flex items-center justify-between gap-2 text-xs"
+                          className="px-2.5 py-1 rounded-lg bg-white/[0.05] text-xs text-slate-200 inline-flex items-center gap-2"
                         >
-                          <a
-                            href={doc.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-indigo-300 hover:underline truncate flex-1"
-                          >
-                            [{doc.category === 'photo' ? 'Photo' : 'Document'}] {doc.originalName}
-                          </a>
+                          <span className="truncate max-w-[180px]">{doc.originalName}</span>
                           <button
                             type="button"
                             onClick={() =>
@@ -2617,217 +2702,354 @@ export const ConfiguratorPage: React.FC = () => {
                                 },
                               }))
                             }
-                            className="text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
-                            aria-label="Retirer ce fichier"
+                            className="text-slate-400 hover:text-rose-300 cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            ×
                           </button>
-                        </li>
+                        </span>
                       ))}
-                    </ul>
+                    </div>
                   )}
-                </div>
+
+                  {/* Collapsible Optional Details to avoid administrative overload */}
+                  <div className="pt-2 border-t border-white/[0.06]">
+                    <button
+                      type="button"
+                      onClick={() => setShowOptionalCompanyDetails((v) => !v)}
+                      className="w-full py-2 flex items-center justify-between text-xs font-medium text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      <span>
+                        Ajouter des détails facultatifs (horaires, bouton principal, réseaux sociaux)
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform ${
+                          showOptionalCompanyDetails ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {showOptionalCompanyDetails && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-3 animate-fade-up">
+                        <div>
+                          <label className="block text-xs text-slate-400 mb-1">
+                            Texte du bouton principal
+                          </label>
+                          <input
+                            type="text"
+                            value={config.company.primaryCtaText || ''}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, primaryCtaText: e.target.value },
+                              }))
+                            }
+                            placeholder="Ex. Demander un devis"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-3 py-2 text-xs text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-400 mb-1">
+                            Horaires d’ouverture
+                          </label>
+                          <input
+                            type="text"
+                            value={config.company.openingHours || ''}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, openingHours: e.target.value },
+                              }))
+                            }
+                            placeholder="Ex. Lun–Ven 9h–18h"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-3 py-2 text-xs text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-400 mb-1">Instagram</label>
+                          <input
+                            type="text"
+                            value={config.company.socials.instagram}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: {
+                                  ...prev.company,
+                                  socials: { ...prev.company.socials, instagram: e.target.value },
+                                },
+                              }))
+                            }
+                            placeholder="@votrecompte"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-3 py-2 text-xs text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-slate-400 mb-1">
+                            Sites d’inspiration appréciés
+                          </label>
+                          <input
+                            type="text"
+                            value={config.company.referenceUrls || ''}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, referenceUrls: e.target.value },
+                              }))
+                            }
+                            placeholder="Exemples de sites que vous aimez"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-3 py-2 text-xs text-white"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
               </div>
             )}
 
-            {/* ÉTAPE 7 : RÉCAPITULATIF & DEMANDE DE DEVIS */}
+            {/* ===============================================================
+                ÉTAPE 7 : RÉCAPITULATIF PROFESSIONNEL & FORMULAIRE FINAL
+            =============================================================== */}
             {step === 7 && (
-              <div className="space-y-6">
-                <div>
-                  <span className="text-xs font-mono-tech uppercase tracking-widest text-indigo-400">
-                    Étape 7 sur 7
-                  </span>
-                  <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-                    Récapitulatif complet & Demande de devis
-                  </h1>
-                  <p className="text-sm text-slate-400 mt-1">
-                    Vérifiez chaque paramètre de votre futur site Internet avant d’enregistrer ou de
-                    demander votre devis personnalisé.
-                  </p>
-                </div>
-
+              <div className="space-y-6 animate-fade-up">
                 {submittedQuote ? (
-                  <div className="p-6 sm:p-8 rounded-2xl bg-emerald-950/35 border border-emerald-400/45 space-y-5 shadow-2xl">
-                    <div className="flex items-start gap-3.5">
-                      <CheckCircle2 className="w-8 h-8 text-emerald-400 shrink-0" />
-                      <div className="space-y-1.5">
-                        <div className="text-xs font-mono-tech uppercase text-emerald-300 font-semibold">
-                          Devis enregistré • Référence {submittedQuote.reference}
-                        </div>
-                        <h2 className="font-display text-xl sm:text-2xl font-bold text-white">
-                          Votre demande de devis a bien été envoyée !
-                        </h2>
-                        <p className="text-sm text-slate-300 leading-relaxed">
-                          Le dossier complet pour{' '}
-                          <strong className="text-white">{submittedQuote.projectName}</strong> (estimation{' '}
-                          <strong className="text-emerald-300">
-                            {submittedQuote.estimatedTotal.toLocaleString('fr-FR')}{' '}
-                            {catalog.settings.currencySymbol} HT
-                          </strong>
-                          ) est enregistré dans votre espace client et transmis au tableau de bord de
-                          l’agence.
-                        </p>
-                      </div>
+                  /* CONFIRMATION APRÈS ENVOI */
+                  <div className="p-7 sm:p-9 rounded-3xl surface-elevated space-y-6">
+                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center text-emerald-400">
+                      <CheckCircle2 className="w-6 h-6" />
                     </div>
 
-                    <div className="flex flex-col sm:flex-row flex-wrap gap-3 pt-2">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            const res = await apiRequest<{ order: { reference: string } }>(
-                              `/api/client/quotes/${submittedQuote.id}/accept`,
-                              { method: 'POST' }
-                            );
-                            showToast(
-                              `Commande ${res.order.reference} validée avec succès !`,
-                              'success'
-                            );
-                            navigate('/espace-client?tab=orders');
-                          } catch (err) {
-                            showToast(
-                              err instanceof Error ? err.message : 'Erreur validation commande.',
-                              'error'
-                            );
-                          }
-                        }}
-                        className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-600/20"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>Valider ce devis & Commander maintenant</span>
-                      </button>
+                    <div className="space-y-2">
+                      <span className="font-mono-tech text-xs font-semibold text-emerald-300">
+                        Dossier enregistré • Référence {submittedQuote.reference}
+                      </span>
+                      <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                        Votre demande de devis a bien été transmise.
+                      </h1>
+                      <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                        Merci <strong className="text-white">{config.company.contactName}</strong>.
+                        Votre configuration pour{' '}
+                        <strong className="text-white">{submittedQuote.projectName}</strong> (estimation{' '}
+                        <strong className="text-white font-mono-tech">
+                          {submittedQuote.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                          {catalog.settings.currencySymbol} HT
+                        </strong>
+                        ) a été enregistrée. Notre équipe l’étudie et vous recontacte à l’adresse{' '}
+                        <strong className="text-white">{config.company.email}</strong>.
+                      </p>
+                    </div>
 
-                      <Link
-                        to="/espace-client?tab=quotes"
-                        className="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
-                      >
-                        <span>Voir mon devis dans l’espace client</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </Link>
+                    <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.08] space-y-2 text-xs sm:text-sm text-slate-300">
+                      <div className="font-semibold text-white">Prochaines étapes :</div>
+                      <p>
+                        1. Vérification technique de vos choix par notre équipe • 2. Échange rapide
+                        et envoi de votre devis détaillé • 3. Présentation d’un aperçu temporaire de
+                        votre site avant règlement et mise en ligne finale.
+                      </p>
+                    </div>
 
+                    <div className="flex flex-wrap items-center gap-3 pt-2 no-print">
                       <button
                         type="button"
                         onClick={() => window.print()}
-                        className="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white cursor-pointer"
+                        className="px-4 py-3 rounded-xl bg-white text-slate-950 font-semibold text-sm inline-flex items-center gap-2 cursor-pointer"
                       >
-                        Imprimer / Enregistrer en PDF
+                        <Printer className="w-4 h-4" />
+                        <span>Imprimer / Enregistrer en PDF</span>
                       </button>
 
-                      {user?.role === 'admin' && (
+                      {user ? (
                         <Link
-                          to="/admin"
-                          className="px-4 py-3 rounded-xl bg-amber-500/20 border border-amber-400/35 text-xs font-semibold text-amber-200 inline-flex items-center justify-center"
+                          to="/espace-client"
+                          className="px-4 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-sm font-medium text-white"
                         >
-                          Ouvrir côté Admin (/admin)
+                          Ouvrir mon espace client
                         </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={handleSaveClick}
+                          className="px-4 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-sm font-medium text-white cursor-pointer"
+                        >
+                          Créer un accès espace client pour suivre ce dossier
+                        </button>
                       )}
                     </div>
                   </div>
                 ) : (
                   <>
-                    {/* Synthèse Structurée */}
-                    <div className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4 text-sm">
-                      <div className="grid grid-cols-2 gap-4 pb-4 border-b border-white/10">
-                        <div>
-                          <div className="text-xs text-slate-400">Type de site</div>
-                          <div className="font-semibold text-white mt-0.5">
-                            {selectedSiteTypeObj.name}
+                    <div className="space-y-2">
+                      <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+                        Récapitulatif de votre projet & demande de devis
+                      </h1>
+                      <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
+                        Vérifiez chaque aspect de votre futur site Internet. Vous pouvez modifier
+                        n’importe quelle section en un clic sans recommencer votre configuration.
+                      </p>
+                    </div>
+
+                    {/* 7.1 Présentation structurée du projet avec boutons Modifier */}
+                    <section className="p-5 sm:p-6 rounded-2xl surface-card divide-y divide-white/[0.07]">
+                      {/* Type & Modèle */}
+                      <div className="pb-4 flex items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <span className="text-xs text-slate-400">Type de site & Modèle</span>
+                          <div className="font-display font-bold text-base text-white">
+                            {activeCategoryObj.title} ({selectedSiteTypeObj.name}) • Modèle{' '}
+                            {selectedDesignObj?.name}
+                          </div>
+                          <div className="text-xs text-slate-400">
+                            Typographie : {config.graphics.fontFamily} • Menu :{' '}
+                            {config.graphics.menuStyle} • Boutons : {config.graphics.buttonShape}
                           </div>
                         </div>
-                        <div>
-                          <div className="text-xs text-slate-400">Style de design</div>
-                          <div className="font-semibold text-white mt-0.5">
-                            {selectedDesignObj?.name} ({config.graphics.fontFamily})
-                          </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => goToStep(1)}
+                            className="text-xs text-indigo-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Type</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => goToStep(2)}
+                            className="text-xs text-indigo-300 hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Design</span>
+                          </button>
                         </div>
                       </div>
 
-                      {/* Nuancier */}
-                      <div className="pb-4 border-b border-white/10 space-y-2">
-                        <div className="text-xs text-slate-400">Charte de couleurs sélectionnée</div>
-                        <div className="flex flex-wrap gap-2">
-                          {[
-                            { label: 'Principale', hex: config.graphics.primaryColor },
-                            { label: 'Secondaire', hex: config.graphics.secondaryColor },
-                            { label: 'Fond', hex: config.graphics.backgroundColor },
-                            { label: 'Boutons', hex: config.graphics.buttonColor },
-                            { label: 'Textes', hex: config.graphics.textColor },
-                          ].map((sw) => (
-                            <div
-                              key={sw.label}
-                              className="px-2.5 py-1.5 rounded-lg bg-[#080A12] border border-white/10 flex items-center gap-2 text-xs"
-                            >
+                      {/* Couleurs */}
+                      <div className="py-4 flex items-start justify-between gap-4">
+                        <div className="space-y-2">
+                          <span className="text-xs text-slate-400">Palette chromatique</span>
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              { label: 'Principale', hex: config.graphics.primaryColor },
+                              { label: 'Secondaire', hex: config.graphics.secondaryColor },
+                              { label: 'Fond', hex: config.graphics.backgroundColor },
+                              { label: 'Boutons', hex: config.graphics.buttonColor },
+                            ].map((sw) => (
                               <span
-                                className="w-3.5 h-3.5 rounded-full border border-white/25"
-                                style={{ backgroundColor: sw.hex }}
-                              />
-                              <span className="text-slate-300">{sw.label}</span>
-                              <span className="font-mono-tech text-[10px] text-slate-500">
-                                {sw.hex}
+                                key={sw.label}
+                                className="px-2.5 py-1 rounded-lg bg-[#07090F] border border-white/10 inline-flex items-center gap-2 text-xs text-slate-300"
+                              >
+                                <span
+                                  className="w-3 h-3 rounded-full border border-white/25"
+                                  style={{ backgroundColor: sw.hex }}
+                                />
+                                <span>{sw.label}</span>
                               </span>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => goToStep(3)}
+                          className="text-xs text-indigo-300 hover:text-white inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Modifier</span>
+                        </button>
                       </div>
 
                       {/* Pages */}
-                      <div className="pb-4 border-b border-white/10 space-y-2">
-                        <div className="text-xs text-slate-400">
-                          Structure du site ({config.pages.length} pages dans l’ordre)
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {config.pages.map((p, idx) => (
-                            <span
-                              key={p.id}
-                              className="px-2.5 py-1 rounded-md bg-white/[0.05] text-xs text-slate-200"
-                            >
-                              {idx + 1}. {p.title}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Fonctionnalités */}
-                      <div className="pb-4 border-b border-white/10 space-y-2">
-                        <div className="text-xs text-slate-400">
-                          Fonctionnalités activées ({priceBreakdown.selectedFeaturesDetails.length})
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {priceBreakdown.selectedFeaturesDetails.map((f) => (
-                            <span
-                              key={f.slug}
-                              className="px-2.5 py-1 rounded-md bg-indigo-500/15 border border-indigo-400/25 text-xs text-indigo-200"
-                            >
-                              {f.name}
-                              {f.price > 0
-                                ? ` (+${f.price} ${catalog.settings.currencySymbol})`
-                                : ''}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Entreprise */}
-                      <div className="space-y-1 text-xs text-slate-300">
-                        <div className="text-slate-400">Identité de l’entreprise</div>
-                        <div className="font-semibold text-white text-sm">
-                          {config.company.companyName || 'Non renseignée (à compléter ci-dessous)'}
-                        </div>
-                        {config.company.sector && <div>Secteur : {config.company.sector}</div>}
-                        {config.company.email && <div>Contact : {config.company.email}</div>}
-                        {config.company.documents.length > 0 && (
-                          <div className="text-indigo-300">
-                            {config.company.documents.length} fichier(s) joint(s) au dossier
+                      <div className="py-4 flex items-start justify-between gap-4">
+                        <div className="space-y-2">
+                          <span className="text-xs text-slate-400">
+                            Pages demandées ({config.pages.length})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {config.pages.map((p, i) => (
+                              <span
+                                key={p.id}
+                                className="px-2.5 py-1 rounded-md bg-white/[0.04] text-xs text-slate-200"
+                              >
+                                {i + 1}. {p.title}
+                              </span>
+                            ))}
                           </div>
-                        )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => goToStep(4)}
+                          className="text-xs text-indigo-300 hover:text-white inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Modifier</span>
+                        </button>
                       </div>
-                    </div>
 
-                    {/* Détail de l'estimation tarifaire */}
-                    <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-950/40 to-[#0C0F1A] border border-indigo-400/30 space-y-4">
-                      <div className="flex items-center justify-between">
-                        <h2 className="font-display font-bold text-base text-white">
-                          Détail de l’estimation tarifaire
+                      {/* Fonctionnalités & Options */}
+                      <div className="py-4 flex items-start justify-between gap-4">
+                        <div className="space-y-2">
+                          <span className="text-xs text-slate-400">
+                            Fonctionnalités incluses ({selectedIncludedFeatures.length}) & options
+                            choisies ({selectedPaidFeatures.length})
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {priceBreakdown.selectedFeaturesDetails.map((f) => (
+                              <span
+                                key={f.slug}
+                                className={`px-2.5 py-1 rounded-md text-xs ${
+                                  f.price > 0
+                                    ? 'bg-indigo-500/15 border border-indigo-400/25 text-indigo-200'
+                                    : 'bg-white/[0.04] text-slate-300'
+                                }`}
+                              >
+                                {f.name}
+                                {f.price > 0
+                                  ? ` (+${f.price} ${catalog.settings.currencySymbol})`
+                                  : ' (Inclus)'}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => goToStep(5)}
+                          className="text-xs text-indigo-300 hover:text-white inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Modifier</span>
+                        </button>
+                      </div>
+
+                      {/* Entreprise & Domaine */}
+                      <div className="pt-4 flex items-start justify-between gap-4">
+                        <div className="space-y-1 text-xs text-slate-300">
+                          <span className="text-slate-400 block">Entreprise & Adresse Internet</span>
+                          <div className="text-sm font-semibold text-white">
+                            {config.company.companyName || 'À renseigner dans le formulaire ci-dessous'}
+                          </div>
+                          <div>
+                            Domaine :{' '}
+                            {config.company.domainName
+                              ? `www.${config.company.domainName}`
+                              : config.company.domainExtension === '.own'
+                              ? 'Domaine existant connecté gratuitement'
+                              : `Extension choisie ${config.company.domainExtension}`}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => goToStep(6)}
+                          className="text-xs text-indigo-300 hover:text-white inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          <span>Modifier</span>
+                        </button>
+                      </div>
+                    </section>
+
+                    {/* 7.2 Tarif détaillé & transparent (Zéro fausse remise) */}
+                    <section className="p-5 sm:p-6 rounded-2xl surface-elevated space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="font-display text-base sm:text-lg font-bold text-white">
+                          Détail transparent de votre tarif
                         </h2>
                         <select
                           value={priceBreakdown.recommendedTier.slug}
@@ -2837,103 +3059,132 @@ export const ConfiguratorPage: React.FC = () => {
                               selectedTierSlug: e.target.value,
                             }))
                           }
-                          aria-label="Choisir la formule tarifaire"
-                          className="rounded-lg bg-[#080A12] border border-white/15 px-2.5 py-1 text-xs text-indigo-200"
+                          aria-label="Formule tarifaire"
+                          className="rounded-xl bg-[#07090F] border border-white/15 px-3 py-1.5 text-xs text-slate-200"
                         >
                           {catalog.pricingTiers.map((t) => (
                             <option key={t.slug} value={t.slug}>
-                              Niveau {t.name}
+                              Formule {t.name} ({t.basePrice} {catalog.settings.currencySymbol} HT)
                             </option>
                           ))}
                         </select>
                       </div>
 
-                      <div className="space-y-2 text-xs text-slate-300 font-mono-tech">
-                        <div className="flex justify-between">
+                      <div className="space-y-2.5 text-sm text-slate-300 border-y border-white/[0.08] py-4">
+                        <div className="flex items-center justify-between gap-4">
                           <span>
-                            Socle {priceBreakdown.recommendedTier.name} (
-                            {priceBreakdown.includedPages} pages incl.)
+                            Socle {priceBreakdown.recommendedTier.name} (jusqu’à{' '}
+                            {priceBreakdown.includedPages} pages incluses)
                           </span>
-                          <span>
+                          <span className="font-mono-tech font-semibold text-white">
                             {priceBreakdown.basePrice.toLocaleString('fr-FR')}{' '}
-                            {catalog.settings.currencySymbol}
+                            {catalog.settings.currencySymbol} HT
                           </span>
                         </div>
+
                         {priceBreakdown.designModifier > 0 && (
-                          <div className="flex justify-between">
-                            <span>Direction artistique ({selectedDesignObj?.name})</span>
-                            <span>
-                              +{priceBreakdown.designModifier} {catalog.settings.currencySymbol}
+                          <div className="flex items-center justify-between gap-4">
+                            <span>Modèle graphique ({selectedDesignObj?.name})</span>
+                            <span className="font-mono-tech text-slate-200">
+                              +{priceBreakdown.designModifier} {catalog.settings.currencySymbol} HT
                             </span>
                           </div>
                         )}
+
                         {priceBreakdown.extraPagesCount > 0 && (
-                          <div className="flex justify-between">
+                          <div className="flex items-center justify-between gap-4">
                             <span>
                               {priceBreakdown.extraPagesCount} page(s) supplémentaire(s)
                             </span>
-                            <span>
-                              +{priceBreakdown.extraPagesCost} {catalog.settings.currencySymbol}
+                            <span className="font-mono-tech text-slate-200">
+                              +{priceBreakdown.extraPagesCost} {catalog.settings.currencySymbol} HT
                             </span>
                           </div>
                         )}
-                        <div className="flex justify-between">
-                          <span>
-                            Modules & fonctionnalités ({priceBreakdown.selectedFeaturesDetails.length})
-                          </span>
-                          <span>
-                            +{priceBreakdown.featuresCost.toLocaleString('fr-FR')}{' '}
-                            {catalog.settings.currencySymbol}
-                          </span>
-                        </div>
 
-                        <div className="pt-3 border-t border-white/15 space-y-1.5">
-                          <div className="flex items-center justify-between text-xs text-slate-400">
-                            <span>Équivalent moyen constaté en agence web</span>
-                            <span className="line-through font-mono-tech">
-                              {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
-                              {catalog.settings.currencySymbol} HT
+                        {selectedPaidFeatures.map((opt) => (
+                          <div
+                            key={opt.slug}
+                            className="flex items-center justify-between gap-4 text-xs sm:text-sm text-slate-300"
+                          >
+                            <span>Option : {opt.name}</span>
+                            <span className="font-mono-tech text-slate-200">
+                              +{opt.price} {catalog.settings.currencySymbol} HT
                             </span>
                           </div>
-                          <div className="flex items-baseline justify-between text-white">
-                            <span className="font-sans font-bold text-sm">
-                              Votre tarif sur mesure (-75 %)
-                            </span>
-                            <span className="text-2xl font-bold text-indigo-300">
-                              {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
-                              {catalog.settings.currencySymbol} HT
-                            </span>
+                        ))}
+                      </div>
+
+                      <div className="flex items-baseline justify-between gap-4">
+                        <div>
+                          <div className="font-display font-bold text-base text-white">
+                            Montant total estimé
                           </div>
-                          {priceBreakdown.estimatedSavings > 0 && (
-                            <div className="flex items-center justify-between text-xs text-emerald-300 font-semibold pt-0.5">
-                              <span>Économie immédiate estimée</span>
-                              <span>
-                                -{priceBreakdown.estimatedSavings.toLocaleString('fr-FR')}{' '}
-                                {catalog.settings.currencySymbol} HT
-                              </span>
-                            </div>
-                          )}
+                          <div className="text-xs text-slate-400">
+                            Création facturée une seule fois • 0 € d’abonnement imposé
+                          </div>
+                        </div>
+                        <div className="font-mono-tech text-2xl sm:text-3xl font-bold text-white">
+                          {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                          {catalog.settings.currencySymbol}{' '}
+                          <span className="text-xs font-normal text-slate-400">HT</span>
                         </div>
                       </div>
 
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                      <p className="text-xs text-slate-400 leading-relaxed">
                         {catalog.settings.pricingDisclaimer}
                       </p>
-                    </div>
+                    </section>
 
-                    {/* Formulaire d'envoi du devis */}
-                    <form
-                      onSubmit={handleQuoteSubmitClick}
-                      className="p-5 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4"
-                    >
-                      <h2 className="font-display font-bold text-base text-white">
-                        Finaliser votre demande de devis
+                    {/* 7.3 Ce qui va se passer après l'envoi */}
+                    <section className="p-5 sm:p-6 rounded-2xl surface-card space-y-3">
+                      <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-indigo-300">
+                        Que se passe-t-il après l’envoi de votre demande ?
                       </h2>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-300">
+                        <div className="p-3 rounded-xl bg-white/[0.025] space-y-1">
+                          <div className="font-semibold text-white">1. Analyse & Contact</div>
+                          <p className="text-slate-400 leading-relaxed">
+                            Nous étudions votre configuration et échangeons avec vous pour confirmer
+                            vos besoins.
+                          </p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-white/[0.025] space-y-1">
+                          <div className="font-semibold text-white">2. Aperçu temporaire</div>
+                          <p className="text-slate-400 leading-relaxed">
+                            Vous consultez un lien de prévisualisation de votre site avant sa mise
+                            en ligne officielle.
+                          </p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-white/[0.025] space-y-1">
+                          <div className="font-semibold text-white">3. Livraison clé en main</div>
+                          <p className="text-slate-400 leading-relaxed">
+                            Après validation et règlement, nous connectons votre domaine officiel et
+                            ouvrons le site.
+                          </p>
+                        </div>
+                      </div>
+                    </section>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    {/* 7.4 Formulaire final simple, clair et professionnel */}
+                    <form
+                      onSubmit={handleQuoteSubmit}
+                      className="p-5 sm:p-7 rounded-2xl surface-card space-y-5"
+                    >
+                      <div className="space-y-1">
+                        <h2 className="font-display text-lg font-bold text-white">
+                          Vos coordonnées pour recevoir votre devis
+                        </h2>
+                        <p className="text-xs text-slate-400">
+                          Aucun paiement n’est demandé à cette étape. Vos informations nous servent
+                          uniquement à vous transmettre votre proposition.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block text-xs text-slate-300 mb-1">
-                            Nom de votre entreprise ou du projet *
+                          <label className="block text-sm font-medium text-white mb-1">
+                            Nom de l’entreprise *
                           </label>
                           <input
                             type="text"
@@ -2945,14 +3196,63 @@ export const ConfiguratorPage: React.FC = () => {
                                 company: { ...prev.company, companyName: e.target.value },
                               }))
                             }
-                            placeholder="Ex : Cabinet Horizon"
-                            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-400"
+                            placeholder="Ex. Maison Horizon"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                           />
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Nom de votre société, commerce ou futur projet.
+                          </p>
                         </div>
 
                         <div>
-                          <label className="block text-xs text-slate-300 mb-1">
-                            Téléphone de contact (recommandé)
+                          <label className="block text-sm font-medium text-white mb-1">
+                            Nom du responsable *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={config.company.contactName}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, contactName: e.target.value },
+                              }))
+                            }
+                            placeholder="Ex. Claire Moreau"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                          />
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            La personne référente pour échanger sur le projet.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-white mb-1">
+                            Adresse e-mail *
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            value={config.company.email}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, email: e.target.value },
+                              }))
+                            }
+                            placeholder="contact@entreprise.fr"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                          />
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Pour l’envoi de votre devis détaillé et du lien d’aperçu.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-white mb-1">
+                            Téléphone <span className="text-slate-400 font-normal">(si souhaité)</span>
                           </label>
                           <input
                             type="tel"
@@ -2963,70 +3263,88 @@ export const ConfiguratorPage: React.FC = () => {
                                 company: { ...prev.company, phone: e.target.value },
                               }))
                             }
-                            placeholder="+33 6 00 00 00 00"
-                            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-400"
+                            placeholder="06 00 00 00 00"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                           />
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Optionnel, utile pour clarifier rapidement un détail.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-white mb-1">
+                            Secteur d’activité *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={config.company.sector}
+                            onChange={(e) =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                company: { ...prev.company, sector: e.target.value },
+                              }))
+                            }
+                            placeholder="Ex. Artisan rénovation, Restaurant, Boutique…"
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
+                          />
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Votre métier principal.
+                          </p>
+                        </div>
+
+                        <div>
+                          <label className="block text-sm font-medium text-white mb-1">
+                            Délai souhaité
+                          </label>
+                          <select
+                            value={desiredDeadline}
+                            onChange={(e) => setDesiredDeadline(e.target.value)}
+                            className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white focus:outline-none focus:border-indigo-400"
+                          >
+                            <option value="Dès que possible">Dès que possible</option>
+                            <option value="Sous 2 à 3 semaines">Sous 2 à 3 semaines</option>
+                            <option value="Sous 3 à 5 semaines">Sous 3 à 5 semaines</option>
+                            <option value="Sous 2 mois">Sous 2 mois</option>
+                            <option value="À définir ensemble">À définir ensemble</option>
+                          </select>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Horizon souhaité pour la mise en ligne.
+                          </p>
                         </div>
                       </div>
 
                       <div>
-                        <label className="block text-xs text-slate-300 mb-1">
-                          Délai de mise en ligne souhaité
-                        </label>
-                        <select
-                          value={desiredDeadline}
-                          onChange={(e) => setDesiredDeadline(e.target.value)}
-                          className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
-                        >
-                          <option value="Dès que possible (Prioritaire)">
-                            Dès que possible (Prioritaire)
-                          </option>
-                          <option value="Sous 3 à 4 semaines">Sous 3 à 4 semaines</option>
-                          <option value="Sous 4 à 6 semaines">Sous 4 à 6 semaines</option>
-                          <option value="Sous 2 à 3 mois">Sous 2 à 3 mois</option>
-                          <option value="Flexible / À définir ensemble">
-                            Flexible / À définir ensemble
-                          </option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs text-slate-300 mb-1">
-                          Précisions complémentaires pour notre équipe (optionnel)
+                        <label className="block text-sm font-medium text-white mb-1">
+                          Informations complémentaires <span className="text-slate-400 font-normal">(optionnel)</span>
                         </label>
                         <textarea
                           rows={3}
                           value={clientMessage}
                           onChange={(e) => setClientMessage(e.target.value)}
-                          placeholder="Indiquez vos contraintes éventuelles, exemples appréciés, nom de domaine existant..."
-                          className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500"
+                          placeholder="Précisez vos attentes particulières, vos questions ou tout détail utile à notre équipe…"
+                          className="w-full rounded-xl bg-[#07090F] border border-white/12 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-400"
                         />
                       </div>
 
-                      <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                        <button
-                          type="submit"
-                          disabled={submittingQuote}
-                          className="flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-semibold text-sm shadow-xl shadow-indigo-600/25 flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          {submittingQuote ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Send className="w-4 h-4" />
-                          )}
-                          <span>Demander mon devis</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleSaveClick}
-                          disabled={savingDraft}
-                          className="py-3.5 px-5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-white text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
-                        >
-                          <Save className="w-4 h-4 text-indigo-400" />
-                          <span>Enregistrer le projet</span>
-                        </button>
-                      </div>
+                      <button
+                        type="submit"
+                        disabled={submittingQuote}
+                        className="w-full py-4 px-6 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-950 font-semibold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-lg transition-all cursor-pointer"
+                      >
+                        {submittingQuote ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <Send className="w-4 h-4" />
+                        )}
+                        <span>
+                          Demander mon devis détaillé (
+                          {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                          {catalog.settings.currencySymbol} HT)
+                        </span>
+                      </button>
                     </form>
                   </>
                 )}
@@ -3034,32 +3352,34 @@ export const ConfiguratorPage: React.FC = () => {
             )}
 
             {/* Desktop Step Navigation Footer */}
-            <div className="hidden lg:flex items-center justify-between pt-4 border-t border-white/10">
-              <button
-                type="button"
-                disabled={step === 1}
-                onClick={() => setStep((s) => Math.max(1, s - 1))}
-                className="px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-30 border border-white/10 text-sm text-slate-200 flex items-center gap-2 cursor-pointer"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Étape précédente</span>
-              </button>
-
-              {step < 7 && (
+            {!submittedQuote && (
+              <div className="hidden lg:flex items-center justify-between pt-4 border-t border-white/[0.07]">
                 <button
                   type="button"
-                  onClick={() => setStep((s) => Math.min(7, s + 1))}
-                  className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center gap-2 shadow-lg shadow-indigo-600/25 cursor-pointer"
+                  disabled={step === 1}
+                  onClick={() => goToStep(step - 1)}
+                  className="px-4 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] disabled:opacity-30 border border-white/10 text-sm font-medium text-slate-200 inline-flex items-center gap-2 cursor-pointer"
                 >
-                  <span>Étape suivante</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Étape précédente</span>
                 </button>
-              )}
-            </div>
+
+                {step < 7 && (
+                  <button
+                    type="button"
+                    onClick={() => goToStep(step + 1)}
+                    className="px-6 py-3 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-sm inline-flex items-center gap-2 shadow-sm cursor-pointer"
+                  >
+                    <span>Continuer vers l’étape {step + 1}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* RIGHT PANEL: STICKY REAL-TIME PREVIEW (Desktop) */}
-          <div className="hidden lg:block lg:col-span-6 xl:col-span-7 sticky top-[138px] h-[calc(100dvh-160px)]">
+          <div className="hidden lg:block lg:col-span-6 xl:col-span-6 sticky top-[148px] h-[calc(100dvh-170px)]">
             <LiveSitePreview
               config={config}
               designs={catalog.designs}
@@ -3070,14 +3390,16 @@ export const ConfiguratorPage: React.FC = () => {
         </div>
       </div>
 
-      {/* MOBILE / IPHONE BOTTOM ACTION & LIVE PREVIEW BAR */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0A0D16]/95 backdrop-blur-2xl border-t border-white/12 px-3 pt-2.5 safe-bottom">
+      {/* =====================================================================
+          MOBILE BOTTOM BAR — ACCESSIBLE, COHERENT PRICE & LIVE PREVIEW
+      ===================================================================== */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#080A12]/96 backdrop-blur-2xl border-t border-white/10 px-3.5 pt-2.5 safe-bottom no-print">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             disabled={step === 1}
-            onClick={() => setStep((s) => Math.max(1, s - 1))}
-            className="p-2.5 rounded-xl bg-white/[0.05] border border-white/10 disabled:opacity-30 text-white"
+            onClick={() => goToStep(step - 1)}
+            className="w-11 h-11 rounded-xl bg-white/[0.05] border border-white/10 disabled:opacity-30 text-white flex items-center justify-center shrink-0"
             aria-label="Étape précédente"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -3086,37 +3408,24 @@ export const ConfiguratorPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobilePreviewOpen(true)}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-white/[0.07] border border-indigo-400/35 text-xs font-semibold text-white flex items-center justify-center gap-1.5"
+            className="flex-1 h-11 px-3 rounded-xl bg-white/[0.06] border border-white/12 text-xs font-medium text-white flex items-center justify-center gap-2"
           >
-            <Eye className="w-4 h-4 text-cyan-400 shrink-0" />
+            <Eye className="w-4 h-4 text-indigo-400 shrink-0" />
             <span>Aperçu</span>
-            <span className="font-mono-tech text-emerald-300 font-bold">
+            <span className="font-mono-tech font-bold text-indigo-200">
               • {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
-              {catalog.settings.currencySymbol}
-            </span>
-            <span className="font-mono-tech text-[10px] line-through text-slate-400">
-              {priceBreakdown.marketEquivalentTotal.toLocaleString('fr-FR')}{' '}
-              {catalog.settings.currencySymbol}
+              {catalog.settings.currencySymbol} HT
             </span>
           </button>
 
-          {step < 7 ? (
+          {step < 7 && (
             <button
               type="button"
-              onClick={() => setStep((s) => Math.min(7, s + 1))}
-              className="py-2.5 px-3.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1"
+              onClick={() => goToStep(step + 1)}
+              className="h-11 px-4 rounded-xl bg-white text-slate-950 text-xs font-semibold flex items-center gap-1.5 shrink-0"
             >
               <span>Suivant</span>
               <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSaveClick}
-              className="p-2.5 rounded-xl bg-indigo-600 text-white"
-              aria-label="Sauvegarder"
-            >
-              <Save className="w-4 h-4" />
             </button>
           )}
         </div>
@@ -3124,19 +3433,22 @@ export const ConfiguratorPage: React.FC = () => {
 
       {/* MOBILE FULLSCREEN LIVE PREVIEW DRAWER */}
       {mobilePreviewOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 bg-[#06080F] flex flex-col">
-          <div className="px-4 py-3 bg-[#0C0F1A] border-b border-white/10 flex items-center justify-between">
-            <span className="font-display font-bold text-sm text-white flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-indigo-400" />
-              Aperçu en direct de votre site
-            </span>
+        <div className="lg:hidden fixed inset-0 z-50 bg-[#06070B] flex flex-col">
+          <div className="px-4 py-3 bg-[#0A0D15] border-b border-white/10 flex items-center justify-between">
+            <div>
+              <div className="font-display font-bold text-sm text-white">Aperçu temps réel</div>
+              <div className="text-[11px] text-slate-400 font-mono-tech">
+                {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
+                {catalog.settings.currencySymbol} HT • {config.pages.length} pages
+              </div>
+            </div>
             <button
               type="button"
               onClick={() => setMobilePreviewOpen(false)}
-              className="px-3 py-1.5 rounded-lg bg-white/10 text-xs font-semibold text-white flex items-center gap-1"
+              className="px-3.5 py-2 rounded-xl bg-white text-slate-950 text-xs font-semibold flex items-center gap-1.5"
             >
               <X className="w-4 h-4" />
-              Fermer
+              <span>Fermer</span>
             </button>
           </div>
           <div className="flex-1 overflow-hidden p-2">
@@ -3150,42 +3462,105 @@ export const ConfiguratorPage: React.FC = () => {
         </div>
       )}
 
-      {/* INLINE AUTHENTICATION MODAL (Preserve 100% of configuration) */}
-      {authModalAction && (
+      {/* STEP 2 DESIGN TEMPLATE FULL PREVIEW MODAL */}
+      {inspectedDesignModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setAuthModalAction(null)}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setInspectedDesignModal(null)}
         >
           <div
-            className="max-w-md w-full rounded-2xl bg-[#0E121F] border border-white/15 p-6 sm:p-7 space-y-5 shadow-2xl"
+            className="w-full max-w-5xl h-[88dvh] rounded-3xl bg-[#0A0D16] border border-white/15 flex flex-col overflow-hidden shadow-2xl animate-fade-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-3 bg-[#0D111D]">
+              <div>
+                <span className="text-xs text-indigo-300 font-mono-tech">
+                  Prévisualisation du modèle • {inspectedDesignModal.suggestedFont}
+                </span>
+                <h3 className="font-display font-bold text-base text-white">
+                  Modèle {inspectedDesignModal.name}
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSelectDesign(inspectedDesignModal.id);
+                    setInspectedDesignModal(null);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-white text-slate-950 text-xs font-semibold cursor-pointer"
+                >
+                  Sélectionner ce modèle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectedDesignModal(null)}
+                  className="p-2 rounded-xl bg-white/[0.06] text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-hidden p-2 sm:p-4">
+              <LiveSitePreview
+                config={{
+                  ...config,
+                  designStyle: inspectedDesignModal.id,
+                  graphics: {
+                    ...config.graphics,
+                    primaryColor: inspectedDesignModal.previewColors.primary,
+                    secondaryColor: inspectedDesignModal.previewColors.secondary,
+                    backgroundColor: inspectedDesignModal.previewColors.background,
+                    buttonColor: inspectedDesignModal.previewColors.button,
+                    textColor: inspectedDesignModal.previewColors.text,
+                    fontFamily: inspectedDesignModal.suggestedFont,
+                    borderRadius: inspectedDesignModal.suggestedRadius,
+                    buttonShape: inspectedDesignModal.suggestedButtonShape,
+                    menuStyle: inspectedDesignModal.suggestedMenu,
+                    spacing: inspectedDesignModal.suggestedSpacing,
+                  },
+                }}
+                designs={catalog.designs}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* OPTIONAL CLOUD ACCOUNT SAVE MODAL */}
+      {authModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setAuthModalOpen(false)}
+        >
+          <div
+            className="max-w-md w-full rounded-2xl surface-elevated p-6 sm:p-7 space-y-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="text-xs font-mono-tech uppercase text-indigo-400">
-                  Espace client sécurisé
+                  Espace client
                 </span>
                 <h3 className="font-display text-xl font-bold text-white mt-0.5">
-                  {authModalAction === 'quote'
-                    ? 'Rattacher votre devis à votre compte'
-                    : 'Sauvegarder votre configuration'}
+                  Sauvegarder dans votre compte
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setAuthModalAction(null)}
-                className="p-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white"
+                onClick={() => setAuthModalOpen(false)}
+                className="p-1.5 rounded-lg bg-white/5 text-slate-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#080A12] border border-white/10 text-xs font-semibold">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#07090F] border border-white/10 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setAuthMode('register')}
                 className={`py-2 rounded-lg cursor-pointer ${
-                  authMode === 'register' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+                  authMode === 'register' ? 'bg-white text-slate-950' : 'text-slate-400'
                 }`}
               >
                 Créer mon compte
@@ -3194,10 +3569,10 @@ export const ConfiguratorPage: React.FC = () => {
                 type="button"
                 onClick={() => setAuthMode('login')}
                 className={`py-2 rounded-lg cursor-pointer ${
-                  authMode === 'login' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+                  authMode === 'login' ? 'bg-white text-slate-950' : 'text-slate-400'
                 }`}
               >
-                J’ai déjà un compte
+                Connexion
               </button>
             </div>
 
@@ -3210,8 +3585,8 @@ export const ConfiguratorPage: React.FC = () => {
                     required
                     value={authFullName}
                     onChange={(e) => setAuthFullName(e.target.value)}
-                    placeholder="Jean Dupont"
-                    className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+                    placeholder="Claire Moreau"
+                    className="w-full rounded-xl bg-[#07090F] border border-white/15 px-3.5 py-2.5 text-sm text-white"
                   />
                 </div>
               )}
@@ -3223,37 +3598,31 @@ export const ConfiguratorPage: React.FC = () => {
                   required
                   value={authEmail}
                   onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="vous@entreprise.fr"
-                  className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+                  placeholder="contact@entreprise.fr"
+                  className="w-full rounded-xl bg-[#07090F] border border-white/15 px-3.5 py-2.5 text-sm text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-300 mb-1">
-                  Mot de passe {authMode === 'register' ? '(8 caractères min.) *' : '*'}
-                </label>
+                <label className="block text-xs text-slate-300 mb-1">Mot de passe *</label>
                 <input
                   type="password"
                   required
-                  minLength={8}
+                  minLength={6}
                   value={authPassword}
                   onChange={(e) => setAuthPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+                  placeholder="6 caractères minimum"
+                  className="w-full rounded-xl bg-[#07090F] border border-white/15 px-3.5 py-2.5 text-sm text-white"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={authBusy}
-                className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>
-                  {authModalAction === 'quote'
-                    ? 'Continuer & envoyer mon devis'
-                    : 'Continuer & sauvegarder'}
-                </span>
+                <span>Continuer et sauvegarder</span>
               </button>
             </form>
           </div>

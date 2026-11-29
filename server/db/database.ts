@@ -349,6 +349,78 @@ export function initDatabase(): void {
       `INSERT INTO app_migrations (key, applied_at) VALUES ('domains_v4_fr_com_demo', ?)`
     ).run(now);
   }
+
+  // Migration v5: Refonte professionnelle — transparence tarifaire, 8 FAQ complètes et démonstrations clairement identifiées
+  const migV5 = db
+    .prepare(`SELECT key FROM app_migrations WHERE key = 'professional_refonte_v5'`)
+    .get();
+  if (!migV5) {
+    // Update pricing tier badges/marketRef without overwriting custom basePrice set by Admin
+    const existingTiers = getPricingTiers();
+    const tierUpdateStmt = db.prepare(
+      `UPDATE pricing_tiers SET data_json = ? WHERE slug = ?`
+    );
+    DEFAULT_PRICING_TIERS.forEach((defTier) => {
+      const existing = existingTiers.find((t) => t.slug === defTier.slug);
+      const merged: PricingTier = existing
+        ? {
+            ...defTier,
+            basePrice: existing.basePrice,
+            includedPages: existing.includedPages,
+            extraPagePrice: existing.extraPagePrice,
+            deliveryWeeks: existing.deliveryWeeks,
+            marketReferencePrice: existing.basePrice,
+          }
+        : defTier;
+      tierUpdateStmt.run(JSON.stringify(merged), defTier.slug);
+    });
+
+    // Update settings disclaimer & subtitle while preserving custom contact/webhook settings
+    const curSettings = getSiteSettings();
+    db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
+      JSON.stringify({
+        ...curSettings,
+        brandTagline: DEFAULT_SITE_SETTINGS.brandTagline,
+        heroSubtitle: DEFAULT_SITE_SETTINGS.heroSubtitle,
+        heroBadge: DEFAULT_SITE_SETTINGS.heroBadge,
+        pricingDisclaimer: DEFAULT_SITE_SETTINGS.pricingDisclaimer,
+        footerLegalNote: DEFAULT_SITE_SETTINGS.footerLegalNote,
+      }),
+      now
+    );
+
+    // Refresh FAQs if still on initial 5 seeded items
+    const currentFaqCount = (
+      db.prepare(`SELECT COUNT(*) as c FROM faq_items`).get() as { c: number }
+    ).c;
+    if (currentFaqCount <= 5) {
+      db.prepare(`DELETE FROM faq_items`).run();
+      const insertFaq = db.prepare(
+        `INSERT INTO faq_items (question, answer, sort_order) VALUES (?, ?, ?)`
+      );
+      DEFAULT_FAQ_ITEMS.forEach((faq) => {
+        insertFaq.run(faq.question, faq.answer, faq.sortOrder);
+      });
+    }
+
+    // Refresh showcase projects if still on initial 4 seeded items with sample metrics
+    const currentShowcaseCount = (
+      db.prepare(`SELECT COUNT(*) as c FROM showcase_projects`).get() as { c: number }
+    ).c;
+    if (currentShowcaseCount <= 4) {
+      db.prepare(`DELETE FROM showcase_projects`).run();
+      const insertShow = db.prepare(
+        `INSERT INTO showcase_projects (data_json, sort_order) VALUES (?, ?)`
+      );
+      DEFAULT_SHOWCASE_PROJECTS.forEach((proj, idx) => {
+        insertShow.run(JSON.stringify(proj), idx + 1);
+      });
+    }
+
+    db.prepare(
+      `INSERT INTO app_migrations (key, applied_at) VALUES ('professional_refonte_v5', ?)`
+    ).run(now);
+  }
 }
 
 export function getSiteSettings(): SiteSettings {

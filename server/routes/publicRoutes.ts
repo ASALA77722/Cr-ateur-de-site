@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
+import { hashPassword } from '../auth';
 import {
+  db,
   getDemoSiteBySlug,
   getDesignTemplates,
   getFaqItems,
@@ -12,9 +14,18 @@ import {
   getShowcaseProjects,
   getSiteSettings,
   isAdminInitialized,
+  logUserActivity,
 } from '../db/database';
+import { triggerQuoteNotification } from '../services/notificationService';
 import { getStripeStatus } from '../services/stripeService';
-import type { PublicCatalogPayload, UploadedDocument } from '../../shared/types';
+import { createDefaultConfiguration } from '../../shared/defaults';
+import { calculatePriceBreakdown } from '../../shared/pricing';
+import type {
+  PublicCatalogPayload,
+  QuoteRecord,
+  SiteConfigurationData,
+  UploadedDocument,
+} from '../../shared/types';
 
 export const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
@@ -169,3 +180,201 @@ publicRouter.get('/demo/:slug', (req, res) => {
     designs: getDesignTemplates(),
   });
 });
+
+publicRouter.post(['/public/quote-request', '/quote-request'], (req, res) => {
+  const rawCompany = typeof req.body?.companyName === 'string' ? req.body.companyName.trim() : '';
+  const rawContact = typeof req.body?.contactName === 'string' ? req.body.contactName.trim() : '';
+  const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+  const rawSector = typeof req.body?.sector === 'string' ? req.body.sector.trim() : '';
+  const desiredDeadline =
+    typeof req.body?.desiredDeadline === 'string' && req.body.desiredDeadline.trim()
+      ? req.body.desiredDeadline.trim()
+      : 'À définir ensemble';
+  const clientMessage =
+    typeof req.body?.clientMessage === 'string' ? req.body.clientMessage.trim() : '';
+
+  if (!rawCompany) {
+    res.status(400).json({ error: 'Veuillez renseigner le nom de votre entreprise ou projet.' });
+    return;
+  }
+  if (!rawContact) {
+    res.status(400).json({ error: 'Veuillez renseigner le nom du responsable.' });
+    return;
+  }
+  if (!rawEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+    res.status(400).json({ error: 'Veuillez renseigner une adresse e-mail valide.' });
+    return;
+  }
+
+  const incomingConfig = req.body?.data as SiteConfigurationData | undefined;
+  const baseConfig: SiteConfigurationData =
+    incomingConfig && incomingConfig.siteType && incomingConfig.designStyle && Array.isArray(incomingConfig.pages)
+      ? incomingConfig
+      : createDefaultConfiguration();
+
+  const mergedConfig: SiteConfigurationData = {
+    ...baseConfig,
+    company: {
+      ...baseConfig.company,
+      companyName: rawCompany || baseConfig.company.companyName,
+      contactName: rawContact || baseConfig.company.contactName,
+      email: rawEmail || baseConfig.company.email,
+      phone: rawPhone || baseConfig.company.phone,
+      sector: rawSector || baseConfig.company.sector,
+    },
+  };
+
+  const now = new Date().toISOString();
+  let userId: number;
+  let notifyName = rawContact;
+  let notifyEmail = rawEmail;
+  let notifyPhone = rawPhone;
+
+  if (req.user) {
+    userId = req.user.id;
+    notifyName = rawContact || req.user.fullName;
+    notifyEmail = rawEmail || req.user.email;
+    notifyPhone = rawPhone || req.user.phone;
+  } else {
+    const existingUser = db
+      .prepare(`SELECT id, full_name, email, phone FROM users WHERE lower(email) = ?`)
+      .get(rawEmail) as
+      | { id: number; full_name: string; email: string; phone: string }
+      | undefined;
+
+    if (existingUser) {
+      userId = existingUser.id;
+      if (rawPhone && !existingUser.phone) {
+        db.prepare(`UPDATE users SET phone = ?, company_name = COALESCE(NULLIF(company_name, ''), ?) WHERE id = ?`).run(
+          rawPhone,
+          rawCompany,
+          userId
+        );
+      }
+    } else {
+      const randomSecret = crypto.randomBytes(24).toString('hex');
+      const userInsert = db
+        .prepare(
+          `INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
+           VALUES (?, ?, ?, ?, ?, 'client', ?)`
+        )
+        .run(rawEmail, hashPassword(randomSecret), rawContact, rawCompany, rawPhone, now);
+      userId = Number(userInsert.lastInsertRowid);
+    }
+  }
+
+  const projectName =
+    (typeof req.body?.projectName === 'string' && req.body.projectName.trim()) ||
+    rawCompany ||
+    `Projet ${mergedConfig.siteType}`;
+
+  const breakdown = calculatePriceBreakdown(
+    mergedConfig,
+    getPricingTiers(),
+    getDesignTemplates(),
+    getFeaturesCatalog()
+  );
+
+  let configId = req.body?.configurationId ? Number(req.body.configurationId) : null;
+  if (configId && req.user) {
+    const owned = db
+      .prepare(`SELECT id, status FROM configurations WHERE id = ? AND user_id = ?`)
+      .get(configId, userId) as { id: number; status: string } | undefined;
+    if (owned && owned.status !== 'ordered') {
+      db.prepare(
+        `UPDATE configurations
+         SET name = ?, status = 'quoted', data_json = ?, estimated_total = ?, recommended_tier = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(
+        projectName,
+        JSON.stringify(mergedConfig),
+        breakdown.estimatedTotal,
+        breakdown.recommendedTier.slug,
+        now,
+        configId
+      );
+    } else {
+      configId = null;
+    }
+  } else {
+    configId = null;
+  }
+
+  if (!configId) {
+    const cfgRes = db
+      .prepare(
+        `INSERT INTO configurations (user_id, name, status, data_json, estimated_total, recommended_tier, created_at, updated_at)
+         VALUES (?, ?, 'quoted', ?, ?, ?, ?, ?)`
+      )
+      .run(
+        userId,
+        projectName,
+        JSON.stringify(mergedConfig),
+        breakdown.estimatedTotal,
+        breakdown.recommendedTier.slug,
+        now,
+        now
+      );
+    configId = Number(cfgRes.lastInsertRowid);
+  }
+
+  const tempRef = `TMP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const quoteInsert = db
+    .prepare(
+      `INSERT INTO quotes (
+         reference, user_id, configuration_id, project_name, config_snapshot_json,
+         estimated_total, final_price, client_message, desired_deadline, admin_proposal_note, status, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, '', 'pending', ?, ?)`
+    )
+    .run(
+      tempRef,
+      userId,
+      configId,
+      projectName,
+      JSON.stringify(mergedConfig),
+      breakdown.estimatedTotal,
+      clientMessage,
+      desiredDeadline,
+      now,
+      now
+    );
+
+  const quoteId = Number(quoteInsert.lastInsertRowid);
+  const year = new Date().getUTCFullYear();
+  const reference = `DEV-${year}-${String(quoteId).padStart(4, '0')}`;
+  db.prepare(`UPDATE quotes SET reference = ? WHERE id = ?`).run(reference, quoteId);
+
+  logUserActivity(
+    userId,
+    'quote_requested',
+    `Demande de devis envoyée (${reference})`,
+    `Entreprise : ${rawCompany} — Estimation : ${breakdown.estimatedTotal} € HT`,
+    reference
+  );
+
+  const createdQuote: QuoteRecord = {
+    id: quoteId,
+    reference,
+    userId,
+    configurationId: configId,
+    projectName,
+    configSnapshot: mergedConfig,
+    estimatedTotal: breakdown.estimatedTotal,
+    finalPrice: null,
+    clientMessage,
+    desiredDeadline,
+    adminProposalNote: '',
+    status: 'pending',
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  triggerQuoteNotification(createdQuote, notifyName, notifyEmail, notifyPhone);
+
+  res.status(201).json({
+    quote: createdQuote,
+    configurationId: configId,
+  });
+});
+

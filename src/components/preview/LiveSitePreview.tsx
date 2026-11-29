@@ -123,9 +123,27 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
   const isBgLight = isLightColor(graphics.backgroundColor);
   const isBtnLight = isLightColor(graphics.buttonColor);
 
-  const cardBg = isBgLight ? 'rgba(15, 23, 42, 0.035)' : 'rgba(255, 255, 255, 0.045)';
+  const cardBg =
+    graphics.cardStyle === 'flat'
+      ? 'transparent'
+      : graphics.cardStyle === 'elevated'
+      ? isBgLight
+        ? 'rgba(15, 23, 42, 0.065)'
+        : 'rgba(255, 255, 255, 0.075)'
+      : graphics.cardStyle === 'bordered'
+      ? isBgLight
+        ? 'rgba(15, 23, 42, 0.015)'
+        : 'rgba(255, 255, 255, 0.02)'
+      : isBgLight
+      ? 'rgba(15, 23, 42, 0.038)'
+      : 'rgba(255, 255, 255, 0.048)';
+
   const cardBorder =
-    config.designStyle === 'industriel'
+    graphics.cardStyle === 'flat'
+      ? 'transparent'
+      : graphics.cardStyle === 'bordered'
+      ? `${graphics.primaryColor}50`
+      : config.designStyle === 'industriel'
       ? `${graphics.primaryColor}55`
       : config.designStyle === 'luxe'
       ? `${graphics.primaryColor}40`
@@ -206,13 +224,13 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
     <div className="flex flex-col h-full w-full">
       {/* Top Studio Preview Toolbar */}
       {!compactChrome && !frameless && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-[#0C0F1A] border border-white/10 rounded-t-2xl">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-[#0A0D15] border border-white/[0.08] rounded-t-2xl">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-            <span className="text-xs font-medium text-slate-300 truncate">
-              Aperçu interactif en direct
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="text-xs font-medium text-slate-200 truncate">
+              Aperçu temps réel
             </span>
-            <span className="hidden xl:inline-block text-[11px] font-mono-tech text-slate-500 px-2 py-0.5 rounded bg-white/[0.04]">
+            <span className="hidden xl:inline-block text-[11px] font-mono-tech text-slate-400 px-2 py-0.5 rounded-md bg-white/[0.04]">
               {designInfo?.name} • {graphics.fontFamily}
             </span>
           </div>
