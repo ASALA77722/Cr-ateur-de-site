@@ -73,14 +73,36 @@ interface AdminOverviewResponse {
   };
 }
 
+const OWNER_EMAIL_DEFAULT = 'greg.0110@icloud.com';
+
+function generateStrongLocalPassword(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(12);
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]);
+  return `AV-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}!`;
+}
+
 export const AdminPage: React.FC = () => {
   const { catalog, user, loading: authLoading, setUser, refreshCatalog, showToast } = usePlatform();
 
   // Setup / Login form state when not authenticated as admin
-  const [setupName, setSetupName] = useState('Direction Plateforme');
-  const [authEmail, setAuthEmail] = useState('');
+  const [setupName, setSetupName] = useState('Greg — Direction Atelier Vecteur');
+  const [authEmail, setAuthEmail] = useState(OWNER_EMAIL_DEFAULT);
   const [authPassword, setAuthPassword] = useState('');
+  const [showSetupPassword, setShowSetupPassword] = useState(true);
   const [authSubmitting, setAuthSubmitting] = useState(false);
+
+  // Admin password update inside /admin
+  const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
+  const [adminNewPassword, setAdminNewPassword] = useState('');
+  const [savingAdminPassword, setSavingAdminPassword] = useState(false);
 
   // Admin workspace state
   const [tab, setTab] = useState<AdminTab>('dashboard');
@@ -175,10 +197,22 @@ export const AdminPage: React.FC = () => {
     }
   }, [user, loadAdminOverview]);
 
+  useEffect(() => {
+    if (!catalog.adminInitialized && !authPassword) {
+      setAuthPassword(generateStrongLocalPassword());
+      setAuthEmail(OWNER_EMAIL_DEFAULT);
+    }
+  }, [catalog.adminInitialized, authPassword]);
+
   const handleFirstRunSetup = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthSubmitting(true);
     try {
+      try {
+        await navigator.clipboard.writeText(authPassword);
+      } catch {
+        // clipboard optional
+      }
       const res = await apiRequest<{ user: UserProfile }>('/api/auth/setup-admin', {
         method: 'POST',
         body: JSON.stringify({
@@ -189,7 +223,10 @@ export const AdminPage: React.FC = () => {
       });
       setUser(res.user);
       await refreshCatalog();
-      showToast('Compte administrateur initialisé avec succès !', 'success');
+      showToast(
+        'Accès administrateur activé et verrouillé pour greg.0110@icloud.com (mot de passe copié) !',
+        'success'
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur initialisation.', 'error');
     } finally {
@@ -246,6 +283,7 @@ export const AdminPage: React.FC = () => {
       progressPercent: number;
       stagingUrl: string;
       deliveryNotes: string;
+      paymentLinkUrl?: string;
     }
   ) => {
     try {
@@ -424,7 +462,7 @@ export const AdminPage: React.FC = () => {
     );
   }
 
-  // 1. FIRST-RUN SECURE ADMIN INITIALIZATION SCREEN
+  // 1. FIRST-RUN SECURE ADMIN INITIALIZATION SCREEN (LOCKED TO OWNER EMAIL)
   if (!catalog.adminInitialized) {
     return (
       <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-14 bg-architectural-grid">
@@ -432,15 +470,16 @@ export const AdminPage: React.FC = () => {
           <div className="space-y-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-mono-tech uppercase text-amber-300 bg-amber-500/10 border border-amber-400/25 px-3 py-1 rounded-full">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Première initialisation sécurisée
+              Accès réservé propriétaire • {OWNER_EMAIL_DEFAULT}
             </span>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-white pt-1">
-              Configurer le compte Administrateur
+              Activer votre espace Administrateur
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Aucun administrateur n’est encore enregistré sur cette instance. Créez vos propres
-              identifiants sécurisés pour prendre le contrôle du tableau de bord (tarifs, devis,
-              commandes et contenus). Cet écran se verrouille définitivement dès la création.
+              Cette instance est verrouillée exclusivement sur votre adresse{' '}
+              <strong className="text-white">{OWNER_EMAIL_DEFAULT}</strong>. Nous avons pré-généré
+              un mot de passe robuste directement dans votre navigateur : copiez-le en un clic (ou
+              saisissez le vôtre), puis activez votre tableau de bord.
             </p>
           </div>
 
@@ -457,30 +496,64 @@ export const AdminPage: React.FC = () => {
             </div>
             <div>
               <label className="block text-xs text-slate-300 mb-1">
-                Adresse e-mail administrateur *
+                Adresse e-mail propriétaire (verrouillée) *
               </label>
               <input
                 type="email"
                 required
+                readOnly
                 value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                placeholder="direction@votre-agence.fr"
-                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+                className="w-full rounded-xl bg-white/[0.04] border border-white/15 px-3.5 py-2.5 text-sm text-indigo-200 font-mono-tech"
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-300 mb-1">
-                Mot de passe sécurisé (8 caractères minimum) *
-              </label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                placeholder="Choisissez un mot de passe robuste"
-                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
-              />
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs text-slate-300">
+                  Mot de passe choisi automatiquement (modifiable) *
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSetupPassword((v) => !v)}
+                    className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
+                  >
+                    {showSetupPassword ? 'Masquer' : 'Afficher'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAuthPassword(generateStrongLocalPassword())}
+                    className="text-[11px] text-indigo-300 hover:text-white cursor-pointer"
+                  >
+                    Régénérer
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type={showSetupPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="Choisissez un mot de passe robuste"
+                  className="flex-1 rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white font-mono-tech"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(authPassword);
+                    showToast('Mot de passe copié dans votre presse-papiers !', 'success');
+                  }}
+                  className="px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Copier</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-amber-200/80 mt-1.5">
+                Conservez ce mot de passe dans Trousseau iCloud / Notes : il est copié
+                automatiquement lorsque vous cliquez sur le bouton d’activation ci-dessous.
+              </p>
             </div>
 
             <button
@@ -489,7 +562,7 @@ export const AdminPage: React.FC = () => {
               className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Activer et verrouiller l’accès Administrateur</span>
+              <span>Copier le mot de passe & Activer l’Administration</span>
             </button>
           </form>
         </div>
@@ -1483,6 +1556,242 @@ export const AdminPage: React.FC = () => {
                   </div>
                 </div>
 
+                {/* KRAKEN & CARTE BANCAIRE CLIENT SETTLEMENT PANEL */}
+                <div className="pt-5 border-t border-white/10 space-y-4">
+                  <div className="space-y-1.5">
+                    <div className="inline-flex items-center gap-2 text-xs font-mono-tech text-indigo-300">
+                      <CreditCard className="w-4 h-4" />
+                      <span>Encaissement Client par Carte Bancaire → Réception sur votre compte Kraken</span>
+                    </div>
+                    <h3 className="font-display font-bold text-base sm:text-lg text-white">
+                      Vos clients paient par Carte Bancaire (sans crypto), vous recevez sur Kraken
+                    </h3>
+                    <p className="text-xs text-slate-400 leading-relaxed">
+                      Vos clients n’ont jamais besoin d’avoir de crypto : ils règlent avec leur
+                      Carte Bancaire classique (Visa, Mastercard, Apple Pay) en Euros, et les fonds
+                      arrivent sur votre compte <strong>Kraken</strong>. Deux méthodes clés en main :
+                    </p>
+                  </div>
+
+                  {/* Concrete 2-Option Kraken Setup Guide */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 text-xs">
+                    <div className="p-4 rounded-2xl bg-[#080A12] border border-indigo-400/25 space-y-2">
+                      <div className="font-semibold text-indigo-200">
+                        Méthode A (Recommandée) — Stripe CB → IBAN EUR Kraken
+                      </div>
+                      <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
+                        <li>
+                          Dans <strong>Kraken</strong> &gt; <em>Financement (Dépôt)</em> &gt;{' '}
+                          <em>Euro (EUR)</em> &gt; <em>SEPA</em>, copiez votre IBAN dédié Kraken (à
+                          votre nom).
+                        </li>
+                        <li>
+                          Dans un compte <strong>Stripe</strong> gratuit (&gt;{' '}
+                          <em>Paramètres &gt; Comptes bancaires / Virements</em>), collez cet IBAN
+                          Kraken.
+                        </li>
+                        <li>
+                          Ajoutez <code>STRIPE_SECRET_KEY</code> sur Render (ou collez un{' '}
+                          <em>Stripe Payment Link</em> ci-dessous) : vos clients paient par{' '}
+                          <strong>Carte Bancaire / Apple Pay</strong> et Stripe vire automatiquement
+                          les Euros sur votre compte <strong>Kraken</strong> !
+                        </li>
+                      </ol>
+                    </div>
+
+                    <div className="p-4 rounded-2xl bg-[#080A12] border border-white/10 space-y-2">
+                      <div className="font-semibold text-emerald-200">
+                        Méthode B — Passerelle CB → Crypto directe sur Kraken (CoinGate / NOWPayments)
+                      </div>
+                      <ol className="list-decimal list-inside space-y-1 text-slate-300 leading-relaxed">
+                        <li>
+                          Créez un compte marchand gratuit sur <strong>CoinGate.com</strong> ou{' '}
+                          <strong>NOWPayments.io</strong> (activation Fiat / Card Checkout).
+                        </li>
+                        <li>
+                          Renseignez votre <strong>adresse de dépôt Kraken</strong> (ex.{' '}
+                          <code>USDC</code> ou <code>BTC</code>) comme adresse de versement
+                          automatique (<em>Payout wallet</em>).
+                        </li>
+                        <li>
+                          Collez le lien de paiement ci-dessous (ou sur une commande précise dans
+                          l’onglet <em>Commandes</em>) : le client paie par <strong>Carte Bancaire</strong>{' '}
+                          et vous recevez directement vos cryptos sur <strong>Kraken</strong>.
+                        </li>
+                      </ol>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Lien global de paiement Carte Bancaire / Apple Pay (optionnel si Stripe API actif ou lien par commande)
+                      </label>
+                      <input
+                        type="url"
+                        value={editableSettings.paymentCardCheckoutUrl || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            paymentCardCheckoutUrl: e.target.value,
+                          }))
+                        }
+                        placeholder="https://buy.stripe.com/... ou lien CoinGate / NOWPayments"
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs text-slate-300 mb-1">
+                        Intitulé affiché au client pour le paiement Carte
+                      </label>
+                      <input
+                        type="text"
+                        value={editableSettings.paymentCardProviderLabel || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            paymentCardProviderLabel: e.target.value,
+                          }))
+                        }
+                        placeholder="Carte Bancaire (Visa, Mastercard, Apple Pay)"
+                        className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-sm text-white"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Secondary Optional Crypto Deposit (for clients who ALSO want to pay in crypto) */}
+                  <div className="p-4 rounded-2xl bg-[#080A12] border border-white/10 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-white">
+                          Option secondaire : Adresse Kraken directe (uniquement pour les clients qui souhaitent payer en crypto)
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          Laissez l’adresse vide si vous souhaitez afficher uniquement la Carte Bancaire aux clients.
+                        </div>
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editableSettings.paymentCryptoEnabled !== false}
+                          onChange={(e) =>
+                            setEditableSettings((s) => ({
+                              ...s,
+                              paymentCryptoEnabled: e.target.checked,
+                            }))
+                          }
+                          className="accent-indigo-500"
+                        />
+                        <span>Autoriser l’option crypto secondaire</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Crypto acceptée
+                        </label>
+                        <input
+                          type="text"
+                          value={editableSettings.paymentCryptoAsset || ''}
+                          onChange={(e) =>
+                            setEditableSettings((s) => ({
+                              ...s,
+                              paymentCryptoAsset: e.target.value,
+                            }))
+                          }
+                          placeholder="Ex. USDC / BTC / ETH"
+                          className="w-full rounded-xl bg-[#0C0F1A] border border-white/15 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Réseau exact (très important)
+                        </label>
+                        <input
+                          type="text"
+                          value={editableSettings.paymentCryptoNetwork || ''}
+                          onChange={(e) =>
+                            setEditableSettings((s) => ({
+                              ...s,
+                              paymentCryptoNetwork: e.target.value,
+                            }))
+                          }
+                          placeholder="Ex. USDC sur Polygon ou Solana"
+                          className="w-full rounded-xl bg-[#0C0F1A] border border-white/15 px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-slate-400 mb-1">
+                          Votre adresse de dépôt Kraken (optionnel)
+                        </label>
+                        <input
+                          type="text"
+                          value={editableSettings.paymentCryptoAddress || ''}
+                          onChange={(e) =>
+                            setEditableSettings((s) => ({
+                              ...s,
+                              paymentCryptoAddress: e.target.value,
+                            }))
+                          }
+                          placeholder="Collez votre adresse Kraken..."
+                          className="w-full rounded-xl bg-[#0C0F1A] border border-white/15 px-3 py-2 text-xs text-white font-mono-tech"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Optional SEPA Bank IBAN */}
+                  <div className="p-4 rounded-2xl bg-[#080A12] border border-white/10 space-y-3">
+                    <div>
+                      <div className="text-xs font-semibold text-white">
+                        Option virement SEPA classique client (facultatif — n’utilisez pas votre IBAN Kraken direct ici)
+                      </div>
+                      <div className="text-[11px] text-amber-200/80">
+                        Important : Kraken refuse les virements SEPA directs venant du compte bancaire d’un tiers. Pour un virement client direct, indiquez un RIB pro/perso classique, puis transférez vers Kraken. Pour encaisser directement vers Kraken, utilisez la Carte Bancaire via Stripe ou CoinGate ci-dessus.
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        value={editableSettings.paymentSepaBeneficiary || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            paymentSepaBeneficiary: e.target.value,
+                          }))
+                        }
+                        placeholder="Titulaire du compte (optionnel)"
+                        className="rounded-xl bg-[#0C0F1A] border border-white/15 px-3 py-2 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        value={editableSettings.paymentSepaIban || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            paymentSepaIban: e.target.value,
+                          }))
+                        }
+                        placeholder="IBAN SEPA (laisser vide si non affiché)"
+                        className="rounded-xl bg-[#0C0F1A] border border-white/15 px-3 py-2 text-xs text-white font-mono-tech"
+                      />
+                      <input
+                        type="text"
+                        value={editableSettings.paymentSepaBic || ''}
+                        onChange={(e) =>
+                          setEditableSettings((s) => ({
+                            ...s,
+                            paymentSepaBic: e.target.value,
+                          }))
+                        }
+                        placeholder="BIC / Swift (optionnel)"
+                        className="rounded-xl bg-[#0C0F1A] border border-white/15 px-3 py-2 text-xs text-white font-mono-tech"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="submit"
@@ -1490,7 +1799,7 @@ export const AdminPage: React.FC = () => {
                     className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer"
                   >
                     {savingSettings && <Loader2 className="w-4 h-4 animate-spin" />}
-                    <span>Enregistrer les contenus & alertes</span>
+                    <span>Enregistrer tous les paramètres & paiements Kraken</span>
                   </button>
 
                   <button
@@ -1516,6 +1825,88 @@ export const AdminPage: React.FC = () => {
                     className="px-4 py-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                   >
                     Envoyer une notification test
+                  </button>
+                </div>
+              </form>
+
+              {/* SÉCURITÉ COMPTE ADMINISTRATEUR (MODIFIER MOT DE PASSE À TOUT MOMENT) */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!adminCurrentPassword || adminNewPassword.length < 8) {
+                    showToast(
+                      'Saisissez votre mot de passe actuel et un nouveau mot de passe de 8 caractères minimum.',
+                      'error'
+                    );
+                    return;
+                  }
+                  setSavingAdminPassword(true);
+                  try {
+                    await apiRequest('/api/auth/profile', {
+                      method: 'PUT',
+                      body: JSON.stringify({
+                        fullName: user.fullName,
+                        currentPassword: adminCurrentPassword,
+                        newPassword: adminNewPassword,
+                      }),
+                    });
+                    setAdminCurrentPassword('');
+                    setAdminNewPassword('');
+                    showToast('Mot de passe administrateur mis à jour avec succès.', 'success');
+                  } catch (err) {
+                    showToast(
+                      err instanceof Error ? err.message : 'Erreur changement mot de passe.',
+                      'error'
+                    );
+                  } finally {
+                    setSavingAdminPassword(false);
+                  }
+                }}
+                className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display font-bold text-base text-white">
+                      Sécurité Administrateur ({user.email})
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      Modifiez votre mot de passe d’administration à tout moment.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Mot de passe actuel *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      value={adminCurrentPassword}
+                      onChange={(e) => setAdminCurrentPassword(e.target.value)}
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-slate-300 mb-1">
+                      Nouveau mot de passe (8 caractères min.) *
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      value={adminNewPassword}
+                      onChange={(e) => setAdminNewPassword(e.target.value)}
+                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs text-white"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingAdminPassword}
+                    className="py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {savingAdminPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Mettre à jour mon mot de passe</span>
                   </button>
                 </div>
               </form>
@@ -2312,6 +2703,7 @@ const OrderAdminCard: React.FC<{
     progressPercent: number;
     stagingUrl: string;
     deliveryNotes: string;
+    paymentLinkUrl?: string;
   }) => void;
   onCopyBrief: () => void;
   onInspect: (mode: 'brief' | 'preview') => void;
@@ -2337,6 +2729,7 @@ const OrderAdminCard: React.FC<{
   const [progressPercent, setProgressPercent] = useState<number>(order.progressPercent);
   const [stagingUrl, setStagingUrl] = useState<string>(order.stagingUrl);
   const [deliveryNotes, setDeliveryNotes] = useState<string>(order.deliveryNotes);
+  const [paymentLinkUrl, setPaymentLinkUrl] = useState<string>(order.paymentLinkUrl || '');
 
   return (
     <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4">
@@ -2435,7 +2828,7 @@ const OrderAdminCard: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div>
           <label className="block text-xs text-slate-400 mb-1">
             URL de préproduction ou du site livré
@@ -2446,6 +2839,18 @@ const OrderAdminCard: React.FC<{
             onChange={(e) => setStagingUrl(e.target.value)}
             placeholder="https://preprod.client.fr"
             className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1">
+            Lien de paiement CB dédié à cette commande (CB → Kraken)
+          </label>
+          <input
+            type="url"
+            value={paymentLinkUrl}
+            onChange={(e) => setPaymentLinkUrl(e.target.value)}
+            placeholder="https://buy.stripe.com/... ou lien CoinGate"
+            className="w-full rounded-xl bg-[#080A12] border border-indigo-400/30 px-3 py-2 text-xs text-white"
           />
         </div>
         <div>
@@ -2466,7 +2871,14 @@ const OrderAdminCard: React.FC<{
         <button
           type="button"
           onClick={() =>
-            onSave({ orderStatus, paymentStatus, progressPercent, stagingUrl, deliveryNotes })
+            onSave({
+              orderStatus,
+              paymentStatus,
+              progressPercent,
+              stagingUrl,
+              deliveryNotes,
+              paymentLinkUrl,
+            })
           }
           className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
         >

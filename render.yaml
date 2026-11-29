@@ -10,3 +10,5 @@ services:
         value: "22.14.0"
       - key: NODE_ENV
         value: "production"
+      - key: ADMIN_EMAIL
+        value: "greg.0110@icloud.com"

@@ -13,6 +13,12 @@ import type { UserProfile } from '../../shared/types';
 
 export const authRouter = Router();
 
+export const OWNER_ADMIN_EMAIL = (
+  process.env.ADMIN_EMAIL || 'greg.0110@icloud.com'
+)
+  .trim()
+  .toLowerCase();
+
 function normalizeEmail(email: unknown): string {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
@@ -96,6 +102,12 @@ authRouter.post('/setup-admin', (req, res) => {
 
   if (!isValidEmail(email)) {
     res.status(400).json({ error: 'Adresse e-mail administrateur invalide.' });
+    return;
+  }
+  if (email !== OWNER_ADMIN_EMAIL) {
+    res.status(403).json({
+      error: `Accès verrouillé : seule l’adresse propriétaire officielle (${OWNER_ADMIN_EMAIL}) est autorisée à activer l’administration.`,
+    });
     return;
   }
   if (password.length < 8) {

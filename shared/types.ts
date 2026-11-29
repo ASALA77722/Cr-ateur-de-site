@@ -268,6 +268,17 @@ export interface SiteSettings {
   footerLegalNote: string;
   notificationWebhookUrl?: string;
   notificationEmailTo?: string;
+  // Multi-rail settlement (Client pays by Card in EUR -> Owner receives on Kraken, plus optional SEPA / Crypto)
+  paymentCardCheckoutUrl?: string;
+  paymentCardProviderLabel?: string;
+  paymentSepaIban?: string;
+  paymentSepaBic?: string;
+  paymentSepaBeneficiary?: string;
+  paymentCryptoEnabled?: boolean;
+  paymentCryptoAsset?: string;
+  paymentCryptoNetwork?: string;
+  paymentCryptoAddress?: string;
+  paymentInstructionsNote?: string;
 }
 
 export interface PublicCatalogPayload {
@@ -362,6 +373,7 @@ export interface OrderRecord {
   progressPercent: number;
   stagingUrl: string;
   deliveryNotes: string;
+  paymentLinkUrl?: string;
   stripeSessionId: string | null;
   createdAt: string;
   updatedAt: string;

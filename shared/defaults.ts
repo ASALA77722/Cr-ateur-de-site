@@ -19,16 +19,27 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   heroSubtitle:
     'Nous concevons et développons des sites Internet sur mesure pensés pour valoriser votre activité, rassurer vos prospects et générer des demandes qualifiées. Composez votre projet étape par étape, visualisez son rendu en direct et obtenez un devis détaillé en toute transparence.',
   heroBadge: 'Studio français de création web sur mesure',
-  contactEmail: 'contact@atelier-vecteur.fr',
-  contactPhone: '+33 (0)1 86 95 42 10',
-  contactAddress: '24 Rue du Faubourg Saint-Honoré, 75008 Paris',
+  contactEmail: 'greg.0110@icloud.com',
+  contactPhone: '',
+  contactAddress: 'France — Conception & accompagnement à distance',
   currencySymbol: '€',
   pricingDisclaimer:
     'Tarifs exprimés hors taxes pour la création complète de votre site Internet. Aucun abonnement mensuel imposé par Atelier Vecteur. Le montant définitif est détaillé et confirmé dans votre devis avant tout engagement.',
   footerLegalNote:
     'Atelier Vecteur — Studio de conception et développement de sites Internet professionnels sur mesure.',
   notificationWebhookUrl: '',
-  notificationEmailTo: '',
+  notificationEmailTo: 'greg.0110@icloud.com',
+  paymentCardCheckoutUrl: '',
+  paymentCardProviderLabel: 'Carte Bancaire (Visa, Mastercard, Apple Pay)',
+  paymentSepaIban: '',
+  paymentSepaBic: '',
+  paymentSepaBeneficiary: '',
+  paymentCryptoEnabled: true,
+  paymentCryptoAsset: 'USDC / EURC / BTC / ETH',
+  paymentCryptoNetwork: 'Solana, Polygon, ERC-20 ou Bitcoin',
+  paymentCryptoAddress: '',
+  paymentInstructionsNote:
+    'Règlement simple en Euros par Carte Bancaire (aucun compte ni portefeuille crypto requis pour le client). Le virement bancaire et le règlement en crypto-actifs sont également disponibles en option.',
 };
 
 export const SITE_TYPES: SiteTypeDefinition[] = [
@@ -1029,7 +1040,7 @@ export const DEFAULT_FAQ_ITEMS: FaqItem[] = [
     id: 8,
     question: 'Comment fonctionne le paiement ?',
     answer:
-      'Aucune carte bancaire n’est demandée lors de la configuration ou de l’envoi de votre demande de devis. Une fois la proposition validée ensemble et l’aperçu vérifié, le règlement s’effectue de manière sécurisée selon les modalités précisées sur votre devis officiel avant l’activation définitive de votre nom de domaine.',
+      'Aucune carte bancaire n’est demandée lors de la configuration ou de l’envoi de votre demande de devis. Une fois la proposition validée ensemble et l’aperçu vérifié, vous réglez simplement en Euros par Carte Bancaire (Visa, Mastercard, Apple Pay — aucun compte crypto n’est nécessaire) depuis votre espace client ou votre lien sécurisé. Le virement bancaire et le règlement en crypto-actifs restent également possibles en option.',
     sortOrder: 8,
   },
 ];
