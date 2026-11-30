@@ -144,6 +144,7 @@ export const AdminPage: React.FC = () => {
     initialMode?: 'brief' | 'preview';
   } | null>(null);
   const [inspectMode, setInspectMode] = useState<'brief' | 'preview'>('brief');
+  const [setupStripeKey, setSetupStripeKey] = useState('');
 
   const copyBriefToClipboard = useCallback(
     async (data: SiteConfigurationData, meta: BriefMetadata = {}) => {
@@ -219,6 +220,7 @@ export const AdminPage: React.FC = () => {
           fullName: setupName,
           email: authEmail,
           password: authPassword,
+          stripeSecretKey: setupStripeKey.replace(/\\/g, '').trim(),
         }),
       });
       setUser(res.user);
@@ -557,13 +559,26 @@ export const AdminPage: React.FC = () => {
               </p>
             </div>
 
+            <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-400/30 space-y-2">
+              <label className="block text-xs font-semibold text-indigo-200">
+                Clé secrète Stripe (optionnel — collez votre clé `rk_live_...` ici pour tout activer d’un coup)
+              </label>
+              <input
+                type="password"
+                value={setupStripeKey}
+                onChange={(e) => setSetupStripeKey(e.target.value.replace(/\\/g, '').trim())}
+                placeholder="Collez rk_live_... ou sk_live_..."
+                className="w-full rounded-xl bg-[#080A12] border border-indigo-400/35 px-3.5 py-2.5 text-sm text-white font-mono-tech"
+              />
+            </div>
+
             <button
               type="submit"
               disabled={authSubmitting}
               className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Copier le mot de passe & Activer l’Administration</span>
+              <span>Tout activer en 1 clic (Admin + Paiement Carte)</span>
             </button>
           </form>
         </div>
@@ -651,6 +666,39 @@ export const AdminPage: React.FC = () => {
           Actualiser les données
         </button>
       </div>
+
+      {/* 1-Click Top Banner if Stripe Live is not yet saved */}
+      {overview && overview.stripeStatus.mode !== 'live' && (
+        <form
+          onSubmit={handleSaveSettings}
+          className="p-4 sm:p-5 rounded-2xl bg-indigo-500/12 border border-indigo-400/35 flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
+        >
+          <div className="flex-1 space-y-1.5">
+            <p className="text-xs sm:text-sm font-semibold text-white">
+              Activer les paiements Carte Bancaire & Apple Pay en 1 clic
+            </p>
+            <input
+              type="password"
+              value={editableSettings.stripeSecretKey || ''}
+              onChange={(e) =>
+                setEditableSettings((s) => ({
+                  ...s,
+                  stripeSecretKey: e.target.value.replace(/\\/g, '').trim(),
+                }))
+              }
+              placeholder="Collez votre clé rk_live_... ici"
+              className="w-full rounded-xl bg-[#080A12] border border-indigo-400/40 px-3.5 py-2.5 text-sm text-white font-mono-tech"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={savingSettings}
+            className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm whitespace-nowrap cursor-pointer"
+          >
+            {savingSettings ? 'Activation...' : 'Activer Stripe maintenant'}
+          </button>
+        </form>
+      )}
 
       {/* Admin Navigation Tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">

@@ -8,7 +8,7 @@ import {
   setSessionCookie,
   verifyPassword,
 } from '../auth';
-import { db, isAdminInitialized, logUserActivity } from '../db/database';
+import { db, getSiteSettings, isAdminInitialized, logUserActivity } from '../db/database';
 import type { UserProfile } from '../../shared/types';
 
 export const authRouter = Router();
@@ -141,6 +141,28 @@ authRouter.post('/setup-admin', (req, res) => {
 
   const { token } = createSession(userId);
   setSessionCookie(res, token);
+
+  const rawStripeKey =
+    typeof req.body?.stripeSecretKey === 'string'
+      ? req.body.stripeSecretKey.replace(/\\/g, '').trim()
+      : '';
+  if (
+    rawStripeKey &&
+    (rawStripeKey.startsWith('sk_live_') ||
+      rawStripeKey.startsWith('rk_live_') ||
+      rawStripeKey.startsWith('sk_test_') ||
+      rawStripeKey.startsWith('rk_test_'))
+  ) {
+    const currentSettings = getSiteSettings();
+    const nextSettings = {
+      ...currentSettings,
+      stripeSecretKey: rawStripeKey,
+    };
+    db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
+      JSON.stringify(nextSettings),
+      now
+    );
+  }
 
   logUserActivity(userId, 'admin_initialized', 'Initialisation de l’espace administrateur', email);
 
