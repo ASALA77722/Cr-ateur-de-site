@@ -124,7 +124,8 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
     res.status(401).json({ error: 'Authentification requise.' });
     return;
   }
-  if (req.user.role !== 'admin') {
+  const owner = (process.env.ADMIN_EMAIL || 'greg.0110@icloud.com').trim().toLowerCase();
+  if (req.user.role !== 'admin' || req.user.email.toLowerCase() !== owner || (process.env.ADMIN_PASSWORD || '').length < 12) {
     res.status(403).json({ error: 'Accès réservé à l’administrateur de la plateforme.' });
     return;
   }

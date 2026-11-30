@@ -82,36 +82,10 @@ interface AdminOverviewResponse {
   };
 }
 
-const OWNER_EMAIL_DEFAULT = 'greg.0110@icloud.com';
-
-function generateStrongLocalPassword(): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
-  const bytes = new Uint8Array(12);
-  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-    window.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i += 1) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  const chars = Array.from(bytes, (b) => alphabet[b % alphabet.length]);
-  return `AV-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}!`;
-}
-
 export const AdminPage: React.FC = () => {
   const { catalog, user, loading: authLoading, setUser, refreshCatalog, showToast } = usePlatform();
 
-  // Setup / Login form state when not authenticated as admin
-  const [setupName, setSetupName] = useState('Greg — Direction Atelier Vecteur');
-  const [authEmail, setAuthEmail] = useState(OWNER_EMAIL_DEFAULT);
-  const [authPassword, setAuthPassword] = useState('');
-  const [showSetupPassword, setShowSetupPassword] = useState(true);
   const [authSubmitting, setAuthSubmitting] = useState(false);
-
-  // Admin password update inside /admin
-  const [adminCurrentPassword, setAdminCurrentPassword] = useState('');
-  const [adminNewPassword, setAdminNewPassword] = useState('');
-  const [savingAdminPassword, setSavingAdminPassword] = useState(false);
 
   // Admin workspace state — open directly on Client Requests & Sites for maximum simplicity
   const [tab, setTab] = useState<AdminTab>('orders');
@@ -153,12 +127,8 @@ export const AdminPage: React.FC = () => {
     initialMode?: 'brief' | 'preview';
   } | null>(null);
   const [inspectMode, setInspectMode] = useState<'brief' | 'preview'>('brief');
-  const [setupStripeKey, setSetupStripeKey] = useState('');
   const [patronSecret, setPatronSecret] = useState('');
-  const [patronChosenPass, setPatronChosenPass] = useState('');
   const [showExtraTabs, setShowExtraTabs] = useState(false);
-  const [newPatronPass, setNewPatronPass] = useState('');
-  const [savingPatronPass, setSavingPatronPass] = useState(false);
 
   const copyBriefToClipboard = useCallback(
     async (data: SiteConfigurationData, meta: BriefMetadata = {}) => {
@@ -230,24 +200,19 @@ export const AdminPage: React.FC = () => {
     e.preventDefault();
     setAuthSubmitting(true);
     try {
-      const res = await apiRequest<{ user: UserProfile; stripeActivated?: boolean }>(
+      const res = await apiRequest<{ user: UserProfile }>(
         '/api/auth/patron-access',
         {
           method: 'POST',
           body: JSON.stringify({
-            secret: patronSecret.replace(/\\/g, '').trim(),
-            personalPassword: patronChosenPass.trim(),
+            secret: patronSecret,
           }),
         }
       );
       setUser(res.user);
       await refreshCatalog();
-      showToast(
-        res.stripeActivated
-          ? 'Bienvenue Greg ! Espace Patron ouvert (connecté 1 an) & paiements Stripe activés !'
-          : 'Bienvenue dans votre Espace Patron !',
-        'success'
-      );
+      setPatronSecret('');
+      showToast('Bienvenue dans votre Espace Patron !', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Accès refusé.', 'error');
     } finally {
@@ -463,67 +428,26 @@ export const AdminPage: React.FC = () => {
     );
   }
 
-  // UNIFIED 1-BOX PATRON LOGIN (NO EMAIL / NO RANDOM PASSWORD FRICTION)
+  // Owner login: password is configured privately in Render, never a Stripe key.
   if (!user || user.role !== 'admin') {
-    const firstTime = !catalog.adminInitialized;
     return (
       <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-12 bg-architectural-grid">
         <div className="max-w-md w-full rounded-3xl bg-[#0C0F1A] border border-emerald-400/35 p-6 sm:p-8 shadow-2xl space-y-5">
-          <div className="space-y-1.5 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center mx-auto text-emerald-300">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              Mon Espace Patron
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-300">
-              {firstTime
-                ? 'Collez votre clé Stripe une seule fois et choisissez un mot de passe simple : votre iPhone restera connecté pendant 1 an !'
-                : 'Tapez votre mot de passe choisi (ou collez votre clé Stripe rk_live_... si vous l’avez oublié).'}
-            </p>
+          <div className="space-y-2 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center mx-auto text-emerald-300"><ShieldCheck className="w-6 h-6" /></div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Mon Espace Patron</h1>
+            <p className="text-sm text-slate-300">Connectez-vous avec votre mot de passe personnel. Aucune clé Stripe n’est nécessaire.</p>
           </div>
-
           <form onSubmit={handlePatronAccess} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-white mb-1.5">
-                {firstTime
-                  ? '1. Collez votre clé Stripe (rk_live_...)'
-                  : 'Votre mot de passe (ou clé Stripe rk_live_...)'}
-              </label>
-              <input
-                type="password"
-                required
-                value={patronSecret}
-                onChange={(e) => setPatronSecret(e.target.value)}
-                placeholder={firstTime ? 'Collez rk_live_...' : 'Votre mot de passe...'}
-                className="w-full rounded-xl bg-[#080A12] border border-white/20 px-4 py-3 text-sm text-white"
-              />
+              <label htmlFor="patron-password" className="block text-xs font-bold text-white mb-1.5">Mot de passe patron</label>
+              <input id="patron-password" type="password" autoComplete="current-password" required value={patronSecret} onChange={(e) => setPatronSecret(e.target.value)} placeholder="Votre mot de passe" className="w-full rounded-xl bg-[#080A12] border border-white/20 px-4 py-3 text-base text-white" />
             </div>
-
-            {firstTime && (
-              <div>
-                <label className="block text-xs font-bold text-white mb-1.5">
-                  2. Choisissez un mot de passe facile pour vous (ex : greg2026)
-                </label>
-                <input
-                  type="text"
-                  value={patronChosenPass}
-                  onChange={(e) => setPatronChosenPass(e.target.value)}
-                  placeholder="Ex : greg2026"
-                  className="w-full rounded-xl bg-[#080A12] border border-emerald-400/35 px-4 py-3 text-sm text-white"
-                />
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={authSubmitting}
-              className="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-base flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20"
-            >
-              {authSubmitting && <Loader2 className="w-5 h-5 animate-spin" />}
-              <span>Ouvrir mon Espace Patron</span>
+            <button type="submit" disabled={authSubmitting} className="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-base flex items-center justify-center gap-2 cursor-pointer">
+              {authSubmitting && <Loader2 className="w-5 h-5 animate-spin" />} Ouvrir mon Espace Patron
             </button>
           </form>
+          <p className="text-xs text-slate-400">Première connexion ou mot de passe oublié ? Définissez ADMIN_PASSWORD dans les variables d’environnement privées de votre service Render (12 caractères minimum).</p>
         </div>
       </div>
     );
@@ -1389,56 +1313,10 @@ export const AdminPage: React.FC = () => {
           {/* 8. CONTENUS DU SITE, MOT DE PASSE PATRON, AVIS CLIENTS & STRIPE */}
           {tab === 'cms' && (
             <div className="space-y-8">
-              {/* 8A. CHANGER MON MOT DE PASSE PATRON EN 1 CLIC */}
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (newPatronPass.trim().length < 4) {
-                    showToast('Choisissez au moins 4 caractères.', 'error');
-                    return;
-                  }
-                  setSavingPatronPass(true);
-                  try {
-                    await apiRequest('/api/admin/password', {
-                      method: 'PUT',
-                      body: JSON.stringify({ newPassword: newPatronPass.trim() }),
-                    });
-                    setNewPatronPass('');
-                    showToast('Nouveau mot de passe Patron enregistré !', 'success');
-                  } catch (err) {
-                    showToast(
-                      err instanceof Error ? err.message : 'Erreur changement mot de passe.',
-                      'error'
-                    );
-                  } finally {
-                    setSavingPatronPass(false);
-                  }
-                }}
-                className="p-6 rounded-2xl bg-[#0C0F1A] border border-emerald-400/30 space-y-3"
-              >
-                <h2 className="font-display font-bold text-lg text-white">
-                  Mon mot de passe Patron
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Changez votre mot de passe d’accès quand vous voulez (minimum 4 caractères) :
-                </p>
-                <div className="flex flex-col sm:flex-row gap-2.5">
-                  <input
-                    type="text"
-                    value={newPatronPass}
-                    onChange={(e) => setNewPatronPass(e.target.value)}
-                    placeholder="Nouveau mot de passe simple (ex : greg2026)"
-                    className="flex-1 rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingPatronPass}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer"
-                  >
-                    {savingPatronPass ? 'Enregistrement...' : 'Enregistrer le mot de passe'}
-                  </button>
-                </div>
-              </form>
+              <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-emerald-400/30 space-y-2">
+                <h2 className="font-display font-bold text-lg text-white">Mot de passe Patron</h2>
+                <p className="text-sm text-slate-400">Pour le modifier, changez la variable privée ADMIN_PASSWORD dans Render.</p>
+              </div>
 
               {/* 8B. AVIS CLIENTS PUBLIÉS SUR L'ACCUEIL */}
               <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4">
@@ -1963,88 +1841,6 @@ export const AdminPage: React.FC = () => {
                     className="px-4 py-3 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white cursor-pointer"
                   >
                     Envoyer une notification test
-                  </button>
-                </div>
-              </form>
-
-              {/* SÉCURITÉ COMPTE ADMINISTRATEUR (MODIFIER MOT DE PASSE À TOUT MOMENT) */}
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!adminCurrentPassword || adminNewPassword.length < 8) {
-                    showToast(
-                      'Saisissez votre mot de passe actuel et un nouveau mot de passe de 8 caractères minimum.',
-                      'error'
-                    );
-                    return;
-                  }
-                  setSavingAdminPassword(true);
-                  try {
-                    await apiRequest('/api/auth/profile', {
-                      method: 'PUT',
-                      body: JSON.stringify({
-                        fullName: user.fullName,
-                        currentPassword: adminCurrentPassword,
-                        newPassword: adminNewPassword,
-                      }),
-                    });
-                    setAdminCurrentPassword('');
-                    setAdminNewPassword('');
-                    showToast('Mot de passe administrateur mis à jour avec succès.', 'success');
-                  } catch (err) {
-                    showToast(
-                      err instanceof Error ? err.message : 'Erreur changement mot de passe.',
-                      'error'
-                    );
-                  } finally {
-                    setSavingAdminPassword(false);
-                  }
-                }}
-                className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/10 space-y-4"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-display font-bold text-base text-white">
-                      Sécurité Administrateur ({user.email})
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      Modifiez votre mot de passe d’administration à tout moment.
-                    </p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1">
-                      Mot de passe actuel *
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      value={adminCurrentPassword}
-                      onChange={(e) => setAdminCurrentPassword(e.target.value)}
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs text-slate-300 mb-1">
-                      Nouveau mot de passe (8 caractères min.) *
-                    </label>
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={adminNewPassword}
-                      onChange={(e) => setAdminNewPassword(e.target.value)}
-                      className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2 text-xs text-white"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={savingAdminPassword}
-                    className="py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {savingAdminPassword && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Mettre à jour mon mot de passe</span>
                   </button>
                 </div>
               </form>

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { hashPassword, requireAdmin } from '../auth';
+import { requireAdmin } from '../auth';
 import {
   db,
   getAllDemoSites,
@@ -559,18 +559,9 @@ adminRouter.delete('/reviews/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-// 1-Click Admin Password Update (while logged in as admin — no old password needed)
-adminRouter.put('/password', (req, res) => {
-  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
-  if (newPassword.length < 4) {
-    res.status(400).json({ error: 'Choisissez un mot de passe d’au moins 4 caractères.' });
-    return;
-  }
-  db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND role = 'admin'`).run(
-    hashPassword(newPassword),
-    req.user!.id
-  );
-  res.json({ ok: true });
+// The admin password is managed in Render, not in ephemeral SQLite.
+adminRouter.put('/password', (_req, res) => {
+  res.status(403).json({ error: 'Modifiez ADMIN_PASSWORD directement dans Render.' });
 });
 
 adminRouter.post('/notes', (req, res) => {
