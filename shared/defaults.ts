@@ -550,6 +550,21 @@ export const STANDARD_PAGE_TYPES: {
 
 export const DEFAULT_FEATURES_CATALOG: FeatureCatalogItem[] = [
   {
+    slug: 'hero-video-hd', name: 'Vidéo d’accueil HD', category: 'contenu',
+    description: 'Une vidéo en plein écran pour raconter votre marque dès l’arrivée. Vidéo fournie par vos soins.',
+    price: 75, includedInBase: false, enabled: true, sortOrder: -3,
+  },
+  {
+    slug: '3d-interactive-cards', name: 'Cartes 3D interactives', category: 'interaction',
+    description: 'Des cartes en relief qui réagissent au survol ou au toucher.',
+    price: 75, includedInBase: false, enabled: true, sortOrder: -2,
+  },
+  {
+    slug: 'parallax-immersive', name: 'Décor immersif en profondeur', category: 'contenu',
+    description: 'Des éléments qui se déplacent à différentes vitesses au défilement.',
+    price: 75, includedInBase: false, enabled: true, sortOrder: -1,
+  },
+  {
     slug: 'contact-form',
     name: 'Formulaire de contact',
     category: 'essentiel',

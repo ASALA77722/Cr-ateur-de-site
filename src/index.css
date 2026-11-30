@@ -157,3 +157,22 @@
     color: #09090b !important;
   }
 }
+
+/* Signature options: self-contained illustrations; no external assets or autoplay video. */
+.signature-demo { height: 148px; position: relative; overflow: hidden; isolation: isolate; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; background: #090d21; color: white; }
+.signature-demo-badge { position:absolute; right:10px; top:10px; z-index:5; font:600 8px/1 sans-serif; letter-spacing:.12em; padding:5px 7px; border-radius:20px; background:#050716a6; color:#e2e8f0; }
+.signature-demo--hero-video-hd { background: radial-gradient(ellipse at 50% 85%,#e59a7b 0%,#9d4f86 24%,#282250 60%,#0b1024 100%); }
+.signature-orb { position:absolute; width:100px; height:100px; border-radius:50%; left:calc(50% - 50px); top:28px; background:linear-gradient(#ffc8a0,#ff8d89); box-shadow:0 0 55px #ff858199; animation:signature-drift 6s ease-in-out infinite alternate; }
+.signature-horizon { position:absolute; inset:72% -10% -50%; background:linear-gradient(170deg,#34284c,#100f20); transform:rotate(-4deg); }
+.signature-video-ui { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-shadow:0 2px 14px #000; letter-spacing:.15em; }
+.signature-video-ui span { display:grid; place-items:center; width:31px; height:31px; margin-bottom:8px; border:1px solid #ffffffb3; border-radius:50%; font-size:11px; background:#0004; }
+.signature-video-ui b, .signature-tilt b { font-size:10px; }.signature-video-ui small,.signature-tilt small { font-size:7px; margin-top:4px; opacity:.8; }
+.signature-progress { position:absolute; left:14px; right:14px; bottom:10px; height:2px; background:#ffffff55; }.signature-progress i { display:block; height:100%; width:40%; background:#fff; animation:signature-progress 7s linear infinite; }
+.signature-demo--3d-interactive-cards { background:radial-gradient(circle at 50% 50%,#493983,#10142c 65%,#080c1a); perspective:600px; }
+.signature-rings { position:absolute; width:155px; height:155px; left:calc(50% - 78px); top:-5px; border:1px solid #ad9cff70; border-radius:50%; box-shadow:0 0 0 20px #a08cff0a,0 0 0 40px #a08cff0a; }
+.signature-tilt { position:absolute; left:calc(50% - 65px); top:25px; width:130px; height:100px; display:flex; align-items:center; justify-content:center; flex-direction:column; border:1px solid #ffffff80; border-radius:12px; background:linear-gradient(135deg,#ffffff40,#a183ff35 45%,#151940bb); box-shadow:0 18px 35px #06041188; transform-style:preserve-3d; animation:signature-tilt 5s ease-in-out infinite alternate; letter-spacing:.12em; }.signature-tilt span {font-size:25px; color:#e9ddff; margin-bottom:4px;}
+.signature-demo--parallax-immersive { background:linear-gradient(#171f4d,#9c80c3 70%,#e3a79c); }.signature-moon {position:absolute; width:58px; height:58px; background:#ffe4d1; border-radius:50%; left:55%; top:24px; box-shadow:0 0 40px #ffe0d780; animation:signature-drift 7s ease-in-out infinite alternate; }.signature-hill {position:absolute; bottom:-36px; width:130%; height:100px; border-radius:50% 50% 0 0; }.signature-hill-back {left:-35%; background:#554e86; transform:rotate(10deg); animation:signature-landscape 8s ease-in-out infinite alternate;}.signature-hill-front {left:15%; bottom:-55px; background:#272e5c; transform:rotate(-8deg); animation:signature-landscape 5s ease-in-out infinite alternate-reverse;}.signature-parallax-label {position:absolute; left:18px; bottom:20px; display:flex; flex-direction:column; text-shadow:0 2px 10px #111; }.signature-parallax-label small {font-size:8px; letter-spacing:.18em;}.signature-parallax-label b {font-size:17px;}
+@keyframes signature-drift {to {transform:translateY(-8px) translateX(8px)}} @keyframes signature-tilt {from {transform:rotateX(12deg) rotateY(-18deg) rotateZ(-3deg)} to {transform:rotateX(-8deg) rotateY(18deg) rotateZ(3deg)}} @keyframes signature-landscape {to {translate:12px 0}} @keyframes signature-progress {to {width:100%}}
+@media (prefers-reduced-motion: reduce) { .signature-demo *, .signature-demo *::before, .signature-demo *::after { animation:none !important; transition:none !important; } }
+@media (hover:hover) { button:hover .signature-tilt { animation-play-state:paused; transform:rotateX(-8deg) rotateY(22deg) scale(1.06); transition:transform .35s ease; } }
+button:active .signature-tilt { animation-play-state:paused; transform:rotateX(10deg) rotateY(-24deg) scale(1.04); transition:transform .2s ease; }

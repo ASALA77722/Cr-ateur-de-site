@@ -1,3 +1,4 @@
+import { FeatureLiveMiniDemo, SIGNATURE_FEATURES } from '../components/FeatureLiveMiniDemo';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -394,6 +395,9 @@ const FEATURE_CATEGORIES: { id: string; label: string }[] = [
 ];
 
 const FEATURE_UTILITY: Record<string, string> = {
+  'hero-video-hd': 'Faites entrer vos visiteurs dans votre univers',
+  '3d-interactive-cards': 'Donnez du relief à vos contenus',
+  'parallax-immersive': 'Créez une impression de profondeur',
   'contact-form': 'Recevoir des demandes structurées par e-mail',
   'click-to-call': 'Permettre l’appel téléphonique immédiat sur mobile',
   'social-media': 'Relier votre site à vos profils sociaux professionnels',
@@ -432,6 +436,7 @@ const FEATURE_UTILITY: Record<string, string> = {
 };
 
 const PREVIEWABLE_FEATURES = new Set([
+  ...SIGNATURE_FEATURES,
   'contact-form',
   'click-to-call',
   'social-media',
@@ -2277,8 +2282,7 @@ export const ConfiguratorPage: React.FC = () => {
                     Sélectionnez vos fonctionnalités
                   </h1>
                   <p className="text-sm sm:text-[15px] text-slate-300 leading-relaxed">
-                    Les fonctionnalités essentielles sont incluses sans surcoût. Ajoutez uniquement
-                    les options utiles à votre activité : chaque tarif s’affiche en toute clarté.
+                    Choisissez vos options et voyez leur prix immédiatement.
                   </p>
                 </div>
 
@@ -2314,12 +2318,13 @@ export const ConfiguratorPage: React.FC = () => {
                       {includedCatalogFeatures.map((feat) => {
                         const checked = config.features.includes(feat.slug);
                         const utility =
-                          FEATURE_UTILITY[feat.slug] || 'Fonctionnalité socle de votre site';
+                          FEATURE_UTILITY[feat.slug] || feat.description;
                         return (
                           <button
                             key={feat.slug}
                             type="button"
                             onClick={() => toggleFeature(feat.slug)}
+                            aria-pressed={checked}
                             className={`p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-3 cursor-pointer ${
                               checked
                                 ? 'bg-emerald-500/[0.08] border-emerald-400/45'
@@ -2336,9 +2341,9 @@ export const ConfiguratorPage: React.FC = () => {
                                 </span>
                               </div>
                               <div className="text-xs font-medium text-indigo-300">{utility}</div>
-                              <p className="text-xs text-slate-400 leading-relaxed">
-                                {feat.description}
-                              </p>
+                              {SIGNATURE_FEATURES.some((slug) => slug === feat.slug) && (
+                                <p className="text-xs text-slate-400 leading-relaxed">{feat.description}</p>
+                              )}
                             </div>
 
                             <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06]">
@@ -2370,7 +2375,7 @@ export const ConfiguratorPage: React.FC = () => {
                         Options complémentaires à la carte
                       </h2>
                       <span className="text-xs text-slate-400">
-                        Recommandations pour « {activeCategoryObj.title} » signalées
+                        Choisissez seulement ce qui vous plaît
                       </span>
                     </div>
 
@@ -2381,20 +2386,22 @@ export const ConfiguratorPage: React.FC = () => {
                           feat.slug
                         );
                         const utility =
-                          FEATURE_UTILITY[feat.slug] || 'Module métier complémentaire';
+                          FEATURE_UTILITY[feat.slug] || feat.description;
 
                         return (
                           <button
                             key={feat.slug}
                             type="button"
                             onClick={() => toggleFeature(feat.slug)}
+                            aria-pressed={checked}
                             className={`p-4 rounded-2xl border text-left transition-all flex flex-col justify-between gap-3 cursor-pointer ${
                               checked
                                 ? 'surface-elevated ring-2 ring-indigo-400/75'
                                 : 'surface-card hover:border-white/20'
                             }`}
                           >
-                            <div className="space-y-1.5">
+                            <div className="space-y-2.5 w-full">
+                              <FeatureLiveMiniDemo slug={feat.slug} />
                               <div className="flex items-start justify-between gap-2">
                                 <div className="space-y-1">
                                   <span className="font-display font-bold text-sm text-white block">
@@ -2414,9 +2421,9 @@ export const ConfiguratorPage: React.FC = () => {
                               <div className="text-xs font-medium text-indigo-300 pt-0.5">
                                 {utility}
                               </div>
-                              <p className="text-xs text-slate-400 leading-relaxed">
-                                {feat.description}
-                              </p>
+                              {SIGNATURE_FEATURES.some((slug) => slug === feat.slug) && (
+                                <p className="text-xs text-slate-400 leading-relaxed">{feat.description}</p>
+                              )}
                             </div>
 
                             <div className="flex items-center justify-between text-[11px] pt-2 border-t border-white/[0.06]">

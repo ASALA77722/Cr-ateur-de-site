@@ -1,3 +1,4 @@
+import { FeatureLiveMiniDemo, SIGNATURE_FEATURES } from '../components/FeatureLiveMiniDemo';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -232,37 +233,37 @@ export const HomePage: React.FC = () => {
     {
       icon: Compass,
       title: 'Création sur mesure',
-      desc: 'Chaque projet est structuré selon votre métier, votre clientèle cible et vos objectifs commerciaux réels.',
+      desc: 'Un site pensé pour votre activité.',
     },
     {
       icon: Palette,
       title: 'Design personnalisé',
-      desc: 'Couleurs, typographies, compositions, formes de boutons et hiérarchie visuelle adaptés à votre identité.',
+      desc: 'Votre identité, jusque dans les détails.',
     },
     {
       icon: Smartphone,
       title: 'Adaptation mobile et ordinateur',
-      desc: 'Navigation pensée en priorité pour le téléphone tout en offrant des mises en page ambitieuses sur grand écran.',
+      desc: 'Une navigation agréable sur tous les écrans.',
     },
     {
       icon: MessageSquare,
       title: 'Accompagnement pendant le projet',
-      desc: 'Échange humain sur votre besoin, validation d’un aperçu en ligne et conseils concrets jusqu’à la livraison.',
+      desc: 'Un interlocuteur à chaque étape.',
     },
     {
       icon: Sliders,
       title: 'Fonctionnalités adaptées à l’activité',
-      desc: 'Prise de rendez-vous, galerie Avant / Après, carte restaurant, boutique en ligne ou espace client selon vos besoins.',
+      desc: 'Les options utiles à votre métier.',
     },
     {
       icon: Shield,
       title: 'Optimisation technique',
-      desc: 'Chargement fluide, code propre, certificat de sécurité HTTPS et structure sémantique propice au référencement naturel.',
+      desc: 'Un site rapide et sécurisé.',
     },
     {
       icon: TrendingUp,
       title: 'Possibilité de faire évoluer le site',
-      desc: 'Ajout ultérieur de pages, d’options ou changement de nom de domaine (.fr, .com) sans reconstruire tout le site.',
+      desc: 'Ajoutez des pages ou des options plus tard.',
     },
   ];
 
@@ -330,41 +331,10 @@ export const HomePage: React.FC = () => {
   ];
 
   const processSteps = [
-    {
-      num: '01',
-      title: 'Choix du type de site',
-      desc: 'Sélectionnez la catégorie correspondant à votre activité (artisan, restaurant, boutique, cabinet, immobilier…).',
-    },
-    {
-      num: '02',
-      title: 'Personnalisation du design',
-      desc: 'Choisissez un modèle architectural puis ajustez couleurs, typographies, boutons, menus et mise en page.',
-    },
-    {
-      num: '03',
-      title: 'Sélection des fonctionnalités',
-      desc: 'Définissez vos pages et activez uniquement les fonctionnalités utiles à votre entreprise, avec leur tarif affiché.',
-    },
-    {
-      num: '04',
-      title: 'Vérification du projet',
-      desc: 'Testez l’aperçu en temps réel sur mobile et ordinateur, puis contrôlez le récapitulatif complet de votre projet.',
-    },
-    {
-      num: '05',
-      title: 'Envoi gratuit de votre demande',
-      desc: 'Vous envoyez votre demande en 1 clic sans rien payer maintenant : nous préparons aussitôt votre site de test.',
-    },
-    {
-      num: '06',
-      title: 'Site de test & Validation 👍 / 👎',
-      desc: 'Vous recevez le lien du site de test, vous dites si c’est bon avec 👍 (ou 👎 avec vos retouches) et publiez votre avis.',
-    },
-    {
-      num: '07',
-      title: 'Choix du .fr / .com, Achat & Vrai site',
-      desc: 'Dès confirmation 👍, vous choisissez votre domaine officiel (.fr, .com…), réglez par Carte Bancaire et recevez votre vrai site !',
-    },
+    { num: '01', title: 'Imaginez', desc: 'Choisissez votre style et vos options.' },
+    { num: '02', title: 'Envoyez', desc: 'Votre demande est gratuite et sans engagement.' },
+    { num: '03', title: 'Testez', desc: 'Recevez votre démo et donnez votre avis.' },
+    { num: '04', title: 'Lancez', desc: 'Après validation, choisissez votre domaine et payez pour recevoir votre site.' },
   ];
 
   const samplePaidFeatures = useMemo(() => {
@@ -527,6 +497,29 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      <section id="signature" className="py-16 sm:py-24 border-b border-white/[0.06] bg-[#090b16]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-3">
+              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">Le petit effet en plus</span>
+              <h2 className="font-display text-2xl sm:text-4xl font-bold text-white">Donnez vie à votre site.</h2>
+              <p className="text-sm sm:text-base text-slate-300">Vidéo, relief, profondeur : choisissez votre signature.</p>
+            </div>
+            <Link to="/configurateur" className="text-sm font-semibold text-indigo-300 hover:text-white">Personnaliser mon site →</Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {SIGNATURE_FEATURES.map((slug) => features.find((feature) => feature.slug === slug && feature.enabled)).filter((feature): feature is NonNullable<typeof feature> => Boolean(feature)).map((feature) => (
+              <article key={feature.slug} className="surface-card rounded-2xl p-4 space-y-4">
+                <FeatureLiveMiniDemo slug={feature.slug} />
+                <div className="flex items-start justify-between gap-3"><h3 className="font-display font-bold text-white">{feature.name}</h3><span className="shrink-0 text-sm font-semibold text-indigo-300">+{feature.price} {settings.currencySymbol} HT</span></div>
+                <p className="text-sm text-slate-400">{feature.description}</p>
+              </article>
+            ))}
+          </div>
+          <p className="text-xs text-slate-400">Illustrations animées : le rendu final est adapté à votre projet.</p>
+        </div>
+      </section>
+
       {/* =====================================================================
           2. PRÉSENTATION DES AVANTAGES & NOS SERVICES
       ===================================================================== */}
@@ -537,12 +530,10 @@ export const HomePage: React.FC = () => {
               Notre engagement qualité
             </span>
             <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
-              Une conception rigoureuse, pensée pour durer et servir votre activité.
+              Un site qui travaille pour vous.
             </h2>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Chaque site réalisé par {settings.brandName} repose sur une architecture claire, un
-              design travaillé pour votre métier et un accompagnement attentif du premier échange à
-              la mise en ligne.
+              Sur mesure, adapté au mobile et accompagné de A à Z.
             </p>
           </div>
 
@@ -695,9 +686,7 @@ export const HomePage: React.FC = () => {
                 Explorez nos démonstrations d’architectures et d’univers graphiques.
               </h2>
               <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Découvrez des exemples concrets de mises en page conçues par notre studio pour
-                différents secteurs. Chaque démonstration peut être explorée en direct et servir de
-                point de départ à votre propre site.
+                Explorez nos exemples et imaginez le vôtre.
               </p>
             </div>
 
@@ -805,11 +794,10 @@ export const HomePage: React.FC = () => {
               Notre méthode
             </span>
             <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
-              Un parcours clair en 7 étapes, de votre première idée à la mise en ligne.
+              Votre site en 4 étapes simples.
             </h2>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Tout est pensé pour vous permettre d’avancer sereinement, sans jargon technique et
-              avec une visibilité complète à chaque étape.
+              De votre idée à sa mise en ligne, à votre rythme.
             </p>
           </div>
 
@@ -831,96 +819,6 @@ export const HomePage: React.FC = () => {
               </div>
             ))}
 
-            {/* Step 7+ Launch Action Card */}
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-indigo-600/20 via-[#0E1324] to-[#0A0D18] border border-indigo-400/30 flex flex-col justify-between gap-5">
-              <div className="space-y-2">
-                <span className="text-xs font-mono-tech uppercase tracking-wider text-indigo-300">
-                  Prêt à commencer ?
-                </span>
-                <h3 className="font-display text-lg font-bold text-white">
-                  Configurez votre projet à votre rythme
-                </h3>
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Vos choix sont conservés automatiquement pendant votre navigation. Aucun
-                  engagement financier.
-                </p>
-              </div>
-              <Link
-                to="/configurateur"
-                className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-950 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <span>Créer mon site</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =====================================================================
-          5. PRÉSENTATION COMMERCIALE — POURQUOI INVESTIR DANS UN SITE PRO
-      ===================================================================== */}
-      <section className="py-16 sm:py-24 border-b border-white/[0.06]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-            <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-24">
-              <span className="text-xs font-semibold uppercase tracking-[0.14em] text-indigo-400">
-                Impact commercial
-              </span>
-              <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
-                Pourquoi investir dans un site Internet professionnel aujourd’hui ?
-              </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Avant d’appeler une entreprise, de pousser la porte d’un commerce ou de signer un
-                devis, la majorité des clients consultent votre présence en ligne sur leur
-                téléphone. Un site soigné devient votre meilleur relais commercial au quotidien.
-              </p>
-              <div className="pt-2">
-                <Link
-                  to="/configurateur"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-sm font-semibold text-white transition-colors"
-                >
-                  <span>Obtenir mon devis personnalisé</span>
-                  <ArrowRight className="w-4 h-4 text-indigo-400" />
-                </Link>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-6">
-              {[
-                {
-                  title: 'Crédibilité immédiate',
-                  desc: 'Une interface propre, cohérente et rapide rassure instantanément vos prospects sur le sérieux et la fiabilité de votre entreprise.',
-                },
-                {
-                  title: 'Visibilité sur Internet',
-                  desc: 'Soyez trouvable lorsque des clients recherchent votre métier, votre nom ou vos prestations dans votre ville et votre secteur.',
-                },
-                {
-                  title: 'Présentation claire des services',
-                  desc: 'Expliquez précisément vos offres, vos réalisations, vos tarifs ou votre carte sans dépendre uniquement des réseaux sociaux.',
-                },
-                {
-                  title: 'Réception de demandes qualifiées',
-                  desc: 'Captez des demandes de devis, d’appels ou de rendez-vous structurées avec toutes les informations utiles pour répondre vite.',
-                },
-                {
-                  title: 'Disponibilité permanente 24h/24',
-                  desc: 'Vos horaires, coordonnées, réponses aux questions fréquentes et formulaires restent accessibles soir et week-end.',
-                },
-                {
-                  title: 'Différenciation concurrentielle',
-                  desc: 'Démarquez-vous des pages génériques ou obsolètes grâce à une identité visuelle pensée spécifiquement pour votre activité.',
-                },
-              ].map((item) => (
-                <div key={item.title} className="p-6 rounded-2xl surface-card space-y-2.5">
-                  <h3 className="font-display text-base sm:text-lg font-bold text-white">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-slate-400 leading-relaxed">{item.desc}</p>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       </section>
@@ -938,9 +836,7 @@ export const HomePage: React.FC = () => {
               Une tarification lisible, cohérente et sans frais cachés.
             </h2>
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-              Les tarifs ci-dessous sont exactement ceux appliqués dans notre configurateur. Vous
-              connaissez le prix de départ, ce qui est inclus et le coût exact de chaque option
-              supplémentaire avant de demander votre devis.
+              Choisissez votre formule et voyez le prix de vos options avant de vous engager.
             </p>
           </div>
 
