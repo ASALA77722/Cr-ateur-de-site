@@ -166,7 +166,15 @@ export const Navbar: React.FC = () => {
 
         {/* Mobile Controls */}
         <div className="flex items-center gap-2 lg:hidden">
-          {activeSuiviUrl && !location.pathname.startsWith('/suivi/') ? (
+          {user?.role === 'admin' && !location.pathname.startsWith('/admin') ? (
+            <Link
+              to="/admin"
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 inline-flex items-center gap-1"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Patron</span>
+            </Link>
+          ) : activeSuiviUrl && !location.pathname.startsWith('/suivi/') ? (
             <Link
               to={activeSuiviUrl}
               className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 inline-flex items-center gap-1"
@@ -174,7 +182,9 @@ export const Navbar: React.FC = () => {
               <span>Mon site 👍/👎</span>
             </Link>
           ) : (
-            !isConfigurator && (
+            !isConfigurator &&
+            !location.pathname.startsWith('/suivi/') &&
+            !location.pathname.startsWith('/admin') && (
               <Link
                 to="/configurateur"
                 className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-950 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"

@@ -154,17 +154,11 @@ export const DemoSitePage: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
             <Link
-              to="/espace-client"
+              to={demo.trackingToken ? `/suivi/${demo.trackingToken}` : '/connexion'}
               className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-2 shadow-lg"
             >
               <Lock className="w-4 h-4" />
-              <span>Régler ma commande & Activer www.{targetDomain}</span>
-            </Link>
-            <Link
-              to="/connexion"
-              className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-slate-200 text-xs sm:text-sm font-medium"
-            >
-              Me connecter à mon espace
+              <span>Choisir mon {demo.domainExt} & Régler ma commande</span>
             </Link>
           </div>
         </div>

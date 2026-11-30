@@ -54,22 +54,38 @@ authRouter.post('/register', (req, res) => {
     return;
   }
 
-  const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(email);
-  if (existing) {
-    res.status(409).json({ error: 'Un compte existe déjà avec cette adresse e-mail. Connectez-vous.' });
-    return;
-  }
+  const existing = db
+    .prepare(`SELECT id, role FROM users WHERE email = ?`)
+    .get(email) as { id: number; role: 'client' | 'admin' } | undefined;
 
   const now = new Date().toISOString();
   const passwordHash = hashPassword(password);
-  const insertResult = db
-    .prepare(
-      `INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
-       VALUES (?, ?, ?, ?, ?, 'client', ?)`
-    )
-    .run(email, passwordHash, fullName, companyName, phone, now);
+  let userId: number;
 
-  const userId = Number(insertResult.lastInsertRowid);
+  if (existing) {
+    // Allow claiming an auto-created guest client record that has never had an authenticated session
+    const hasEverLoggedIn = db
+      .prepare(`SELECT token FROM sessions WHERE user_id = ? LIMIT 1`)
+      .get(existing.id);
+    if (existing.role === 'admin' || hasEverLoggedIn) {
+      res.status(409).json({
+        error: 'Un compte existe déjà avec cette adresse e-mail. Connectez-vous.',
+      });
+      return;
+    }
+    db.prepare(
+      `UPDATE users SET password_hash = ?, full_name = ?, company_name = COALESCE(NULLIF(?, ''), company_name), phone = COALESCE(NULLIF(?, ''), phone) WHERE id = ?`
+    ).run(passwordHash, fullName, companyName, phone, existing.id);
+    userId = existing.id;
+  } else {
+    const insertResult = db
+      .prepare(
+        `INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
+         VALUES (?, ?, ?, ?, ?, 'client', ?)`
+      )
+      .run(email, passwordHash, fullName, companyName, phone, now);
+    userId = Number(insertResult.lastInsertRowid);
+  }
   const { token } = createSession(userId);
   setSessionCookie(res, token);
 
