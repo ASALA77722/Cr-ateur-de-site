@@ -770,6 +770,16 @@ export const DEFAULT_FEATURES_CATALOG: FeatureCatalogItem[] = [
     sortOrder: 22,
   },
   {
+    slug: 'domain-net',
+    name: 'Nom de domaine en .net ou .org (1 an + HTTPS)',
+    category: 'essentiel',
+    description: 'Votre adresse officielle en .net ou .org, réservée et activée dès règlement après validation de votre site de test.',
+    price: 15,
+    includedInBase: false,
+    enabled: true,
+    sortOrder: 22.5,
+  },
+  {
     slug: 'domain-setup',
     name: 'Connexion d’un domaine déjà acheté + SSL HTTPS',
     category: 'essentiel',

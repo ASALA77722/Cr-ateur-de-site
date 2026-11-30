@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowRight,
   CheckCircle2,
   Clock,
   Copy,
@@ -471,6 +472,16 @@ export const ClientPortalPage: React.FC = () => {
 
                           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/10">
                             <div className="flex flex-wrap items-center gap-2">
+                              {order.accessToken && (
+                                <Link
+                                  to={`/suivi/${order.accessToken}`}
+                                  className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-bold text-slate-950 inline-flex items-center gap-1.5"
+                                >
+                                  <span>Site de test 👍 / 👎 & Choix .fr / .com</span>
+                                  <ArrowRight className="w-3.5 h-3.5" />
+                                </Link>
+                              )}
+
                               <button
                                 type="button"
                                 onClick={() =>

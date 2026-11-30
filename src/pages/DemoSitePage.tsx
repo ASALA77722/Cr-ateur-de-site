@@ -15,7 +15,7 @@ import { LiveSitePreview } from '../components/preview/LiveSitePreview';
 import { apiRequest } from '../lib/api';
 
 interface DemoApiResponse {
-  demo: DemoSiteRecord & { isExpired: boolean };
+  demo: DemoSiteRecord & { isExpired: boolean; trackingToken?: string };
   designs: DesignTemplate[];
 }
 
@@ -191,10 +191,10 @@ export const DemoSitePage: React.FC = () => {
             </div>
 
             <Link
-              to="/espace-client"
+              to={demo.trackingToken ? `/suivi/${demo.trackingToken}` : '/espace-client'}
               className="shrink-0 px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 transition-colors"
             >
-              <span>Valider & Activer mon {demo.domainExt}</span>
+              <span>Voter 👍 / 👎 & Choisir mon {demo.domainExt}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>

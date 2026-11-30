@@ -1,8 +1,9 @@
 import { Router } from 'express';
-import { requireAdmin } from '../auth';
+import { hashPassword, requireAdmin } from '../auth';
 import {
   db,
   getAllDemoSites,
+  getAllReviewsAdmin,
   getDesignTemplates,
   getFaqItems,
   getFeaturesCatalog,
@@ -138,9 +139,17 @@ adminRouter.get('/overview', (_req, res) => {
     updatedAt: q.updated_at,
   }));
 
+  const reviewedOrderIds = new Set(
+    (
+      db.prepare(`SELECT order_id FROM client_reviews WHERE order_id IS NOT NULL`).all() as {
+        order_id: number;
+      }[]
+    ).map((r) => r.order_id)
+  );
+
   const orderRows = db
     .prepare(
-      `SELECT o.*, u.email as user_email, u.full_name as user_name
+      `SELECT o.*, u.email as user_email, u.full_name as user_name, u.phone as user_phone
        FROM orders o
        JOIN users u ON u.id = o.user_id
        ORDER BY o.created_at DESC`
@@ -148,9 +157,11 @@ adminRouter.get('/overview', (_req, res) => {
     .all() as {
     id: number;
     reference: string;
+    access_token?: string;
     user_id: number;
     user_email: string;
     user_name: string;
+    user_phone?: string;
     quote_id: number;
     configuration_id: number;
     project_name: string;
@@ -160,6 +171,10 @@ adminRouter.get('/overview', (_req, res) => {
     payment_status: OrderRecord['paymentStatus'];
     progress_percent: number;
     staging_url: string;
+    live_url?: string;
+    test_vote?: 'none' | 'up' | 'down';
+    client_feedback?: string;
+    client_feedback_at?: string | null;
     delivery_notes: string;
     payment_link_url?: string;
     stripe_session_id: string | null;
@@ -170,9 +185,11 @@ adminRouter.get('/overview', (_req, res) => {
   const orders: OrderRecord[] = orderRows.map((o) => ({
     id: o.id,
     reference: o.reference,
+    accessToken: o.access_token || '',
     userId: o.user_id,
     userEmail: o.user_email,
     userName: o.user_name,
+    userPhone: o.user_phone || '',
     quoteId: o.quote_id,
     configurationId: o.configuration_id,
     projectName: o.project_name,
@@ -182,6 +199,11 @@ adminRouter.get('/overview', (_req, res) => {
     paymentStatus: o.payment_status,
     progressPercent: o.progress_percent,
     stagingUrl: o.staging_url,
+    liveUrl: o.live_url || '',
+    testVote: o.test_vote || 'none',
+    clientFeedback: o.client_feedback || '',
+    clientFeedbackAt: o.client_feedback_at || null,
+    hasReview: reviewedOrderIds.has(o.id),
     deliveryNotes: o.delivery_notes,
     paymentLinkUrl: o.payment_link_url || '',
     stripeSessionId: o.stripe_session_id,
@@ -203,6 +225,7 @@ adminRouter.get('/overview', (_req, res) => {
     orders,
     notes,
     demos: getAllDemoSites(),
+    reviews: getAllReviewsAdmin(),
     adminSettings: getSiteSettings(),
     resendConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
     stripeStatus: getStripeStatus(),
@@ -356,6 +379,124 @@ adminRouter.put('/orders/:id', (req, res) => {
     existing.reference
   );
 
+  res.json({ ok: true });
+});
+
+// 1-Click Send Test Site Link to Client (resets vote to 'none' so client can vote 👍 / 👎)
+adminRouter.put('/orders/:id/test-link', (req, res) => {
+  const orderId = Number(req.params.id);
+  const existing = db
+    .prepare(`SELECT id, reference, user_id, access_token FROM orders WHERE id = ?`)
+    .get(orderId) as
+    | { id: number; reference: string; user_id: number; access_token: string }
+    | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Projet introuvable.' });
+    return;
+  }
+
+  let rawUrl = typeof req.body?.stagingUrl === 'string' ? req.body.stagingUrl.trim() : '';
+  if (!rawUrl) {
+    res.status(400).json({ error: 'Veuillez coller le lien du site de test.' });
+    return;
+  }
+  if (!/^https?:\/\//i.test(rawUrl) && !rawUrl.startsWith('/')) {
+    rawUrl = `https://${rawUrl}`;
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE orders
+     SET staging_url = ?, test_vote = 'none', order_status = 'qa_testing', progress_percent = 50, updated_at = ?
+     WHERE id = ?`
+  ).run(rawUrl, now, orderId);
+
+  logUserActivity(
+    existing.user_id,
+    'test_link_sent',
+    `Lien du site de test envoyé (${existing.reference})`,
+    `Testez votre site et validez avec 👍 ou 👎 : ${rawUrl}`,
+    existing.reference
+  );
+
+  res.json({
+    ok: true,
+    stagingUrl: rawUrl,
+    trackingUrl: `/suivi/${existing.access_token}`,
+  });
+});
+
+// 1-Click Send Final Official Site (.fr / .com) after Payment
+adminRouter.put('/orders/:id/live-link', (req, res) => {
+  const orderId = Number(req.params.id);
+  const existing = db
+    .prepare(`SELECT id, reference, user_id, access_token FROM orders WHERE id = ?`)
+    .get(orderId) as
+    | { id: number; reference: string; user_id: number; access_token: string }
+    | undefined;
+
+  if (!existing) {
+    res.status(404).json({ error: 'Projet introuvable.' });
+    return;
+  }
+
+  let rawUrl = typeof req.body?.liveUrl === 'string' ? req.body.liveUrl.trim() : '';
+  if (!rawUrl) {
+    res.status(400).json({ error: 'Veuillez coller le lien final (.fr / .com).' });
+    return;
+  }
+  if (!/^https?:\/\//i.test(rawUrl)) {
+    rawUrl = `https://${rawUrl}`;
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE orders
+     SET live_url = ?, order_status = 'completed', progress_percent = 100, updated_at = ?
+     WHERE id = ?`
+  ).run(rawUrl, now, orderId);
+
+  logUserActivity(
+    existing.user_id,
+    'live_site_delivered',
+    `🎉 Site officiel mis en ligne et livré (${existing.reference})`,
+    rawUrl,
+    existing.reference
+  );
+
+  res.json({
+    ok: true,
+    liveUrl: rawUrl,
+    trackingUrl: `/suivi/${existing.access_token}`,
+  });
+});
+
+// Reviews Moderation
+adminRouter.put('/reviews/:id/visibility', (req, res) => {
+  const reviewId = Number(req.params.id);
+  const visible = req.body?.visible ? 1 : 0;
+  db.prepare(`UPDATE client_reviews SET visible = ? WHERE id = ?`).run(visible, reviewId);
+  res.json({ ok: true });
+});
+
+adminRouter.delete('/reviews/:id', (req, res) => {
+  const reviewId = Number(req.params.id);
+  db.prepare(`DELETE FROM client_reviews WHERE id = ?`).run(reviewId);
+  res.json({ ok: true });
+});
+
+// 1-Click Admin Password Update (while logged in as admin — no old password needed)
+adminRouter.put('/password', (req, res) => {
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+  if (newPassword.length < 8) {
+    res.status(400).json({ error: 'Choisissez un mot de passe d’au moins 8 caractères.' });
+    return;
+  }
+  db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND role = 'admin'`).run(
+    hashPassword(newPassword),
+    req.user!.id
+  );
   res.json({ ok: true });
 });
 

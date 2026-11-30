@@ -21,6 +21,9 @@ const AdminPage = lazy(() =>
 const DemoSitePage = lazy(() =>
   import('./pages/DemoSitePage').then((m) => ({ default: m.DemoSitePage }))
 );
+const ProjectTrackingPage = lazy(() =>
+  import('./pages/ProjectTrackingPage').then((m) => ({ default: m.ProjectTrackingPage }))
+);
 
 const ScrollManager: React.FC = () => {
   const { pathname, hash } = useLocation();
@@ -53,6 +56,7 @@ const AppLayout: React.FC = () => {
             <Route path="/" element={<HomePage />} />
             <Route path="/configurateur" element={<ConfiguratorPage />} />
             <Route path="/demo/:slug" element={<DemoSitePage />} />
+            <Route path="/suivi/:token" element={<ProjectTrackingPage />} />
             <Route path="/connexion" element={<AuthPage />} />
             <Route path="/inscription" element={<AuthPage />} />
             <Route path="/espace-client" element={<ClientPortalPage />} />

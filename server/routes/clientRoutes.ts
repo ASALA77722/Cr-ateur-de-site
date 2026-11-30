@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { requireAuth } from '../auth';
 import {
@@ -8,7 +9,11 @@ import {
   getSiteSettings,
   logUserActivity,
 } from '../db/database';
-import { createStripeCheckoutSession, getStripeStatus } from '../services/stripeService';
+import {
+  createStripeCheckoutSession,
+  fetchStripeSessionPaymentStatus,
+  getStripeStatus,
+} from '../services/stripeService';
 import {
   createNowPaymentsInvoice,
   isNowPaymentsConfigured,
@@ -95,6 +100,7 @@ function mapQuoteRow(row: {
 function mapOrderRow(row: {
   id: number;
   reference: string;
+  access_token?: string;
   user_id: number;
   quote_id: number;
   configuration_id: number;
@@ -105,6 +111,10 @@ function mapOrderRow(row: {
   payment_status: OrderRecord['paymentStatus'];
   progress_percent: number;
   staging_url: string;
+  live_url?: string;
+  test_vote?: 'none' | 'up' | 'down';
+  client_feedback?: string;
+  client_feedback_at?: string | null;
   delivery_notes: string;
   payment_link_url?: string;
   stripe_session_id: string | null;
@@ -114,6 +124,7 @@ function mapOrderRow(row: {
   return {
     id: row.id,
     reference: row.reference,
+    accessToken: row.access_token || '',
     userId: row.user_id,
     quoteId: row.quote_id,
     configurationId: row.configuration_id,
@@ -124,6 +135,10 @@ function mapOrderRow(row: {
     paymentStatus: row.payment_status,
     progressPercent: row.progress_percent,
     stagingUrl: row.staging_url,
+    liveUrl: row.live_url || '',
+    testVote: row.test_vote || 'none',
+    clientFeedback: row.client_feedback || '',
+    clientFeedbackAt: row.client_feedback_at || null,
     deliveryNotes: row.delivery_notes,
     paymentLinkUrl: row.payment_link_url || '',
     stripeSessionId: row.stripe_session_id,
@@ -132,8 +147,25 @@ function mapOrderRow(row: {
   };
 }
 
-clientRouter.get('/dashboard', requireAuth, (req, res) => {
+clientRouter.get('/dashboard', requireAuth, async (req, res) => {
   const userId = req.user!.id;
+
+  const pendingStripeOrders = db
+    .prepare(
+      `SELECT id, stripe_session_id FROM orders WHERE user_id = ? AND payment_status != 'paid' AND stripe_session_id IS NOT NULL`
+    )
+    .all(userId) as { id: number; stripe_session_id: string }[];
+
+  for (const pending of pendingStripeOrders) {
+    const check = await fetchStripeSessionPaymentStatus(pending.stripe_session_id).catch(() => ({
+      paid: false,
+    }));
+    if (check.paid) {
+      db.prepare(
+        `UPDATE orders SET payment_status = 'paid', order_status = 'development', progress_percent = 80, updated_at = ? WHERE id = ?`
+      ).run(new Date().toISOString(), pending.id);
+    }
+  }
 
   const configRows = db
     .prepare(`SELECT * FROM configurations WHERE user_id = ? ORDER BY updated_at DESC`)
@@ -487,15 +519,17 @@ clientRouter.post('/quotes/:id/accept', requireAuth, (req, res) => {
   );
 
   const tempOrderRef = `ORDTMP-${Date.now()}`;
+  const accessToken = crypto.randomBytes(18).toString('hex');
   const orderInsert = db
     .prepare(
       `INSERT INTO orders (
-         reference, user_id, quote_id, configuration_id, project_name, config_snapshot_json,
+         reference, access_token, user_id, quote_id, configuration_id, project_name, config_snapshot_json,
          amount, order_status, payment_status, progress_percent, staging_url, delivery_notes, stripe_session_id, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'awaiting_kickoff', ?, 15, '', '', NULL, ?, ?)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'awaiting_kickoff', ?, 15, '', '', NULL, ?, ?)`
     )
     .run(
       tempOrderRef,
+      accessToken,
       userId,
       quoteId,
       quoteRow.configuration_id,
@@ -617,7 +651,7 @@ clientRouter.post('/orders/:id/checkout', requireAuth, async (req, res) => {
         projectName: orderRow.project_name,
         amountEuros: orderRow.amount,
         customerEmail: req.user!.email,
-        successUrl: `${baseUrl}/espace-client?tab=orders&payment=success&order=${orderRow.reference}`,
+        successUrl: `${baseUrl}/espace-client?tab=orders&payment=success&order=${orderRow.reference}&session_id={CHECKOUT_SESSION_ID}`,
         cancelUrl: `${baseUrl}/espace-client?tab=orders&payment=cancelled&order=${orderRow.reference}`,
       });
 
