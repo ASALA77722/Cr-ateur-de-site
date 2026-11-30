@@ -4,7 +4,7 @@ import { db } from './db/database';
 import type { UserProfile } from '../shared/types';
 
 export const SESSION_COOKIE_NAME = 'av_session';
-const SESSION_TTL_DAYS = 30;
+const SESSION_TTL_DAYS = 365;
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');

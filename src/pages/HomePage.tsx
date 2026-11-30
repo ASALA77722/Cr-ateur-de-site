@@ -211,6 +211,11 @@ export const HomePage: React.FC = () => {
       setContactConfirmed(res.quote);
       showToast('Demande envoyée ! Accédez à votre page de suivi.', 'success');
       if (res.trackingUrl) {
+        try {
+          localStorage.setItem('av_active_suivi', res.trackingUrl);
+        } catch {
+          // ignore storage restrictions
+        }
         navigate(res.trackingUrl);
       }
     } catch (err) {
