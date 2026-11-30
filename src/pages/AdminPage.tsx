@@ -16,13 +16,16 @@ import {
   Lock,
   MessageSquarePlus,
   Palette,
+  Pencil,
   Plus,
   Save,
   Send,
   Settings,
+  Share2,
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Sparkles,
   Star,
   ThumbsDown,
   ThumbsUp,
@@ -154,6 +157,8 @@ export const AdminPage: React.FC = () => {
   const [patronSecret, setPatronSecret] = useState('');
   const [patronChosenPass, setPatronChosenPass] = useState('');
   const [showExtraTabs, setShowExtraTabs] = useState(false);
+  const [newPatronPass, setNewPatronPass] = useState('');
+  const [savingPatronPass, setSavingPatronPass] = useState(false);
 
   const copyBriefToClipboard = useCallback(
     async (data: SiteConfigurationData, meta: BriefMetadata = {}) => {
@@ -186,24 +191,38 @@ export const AdminPage: React.FC = () => {
     setEditableSettings(catalog.settings);
   }, [catalog.pricingTiers, catalog.settings]);
 
-  const loadAdminOverview = useCallback(async () => {
-    setLoadingData(true);
-    try {
-      const res = await apiRequest<AdminOverviewResponse>('/api/admin/overview');
-      setOverview(res);
-      if (res.adminSettings) {
-        setEditableSettings(res.adminSettings);
+  const loadAdminOverview = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoadingData(true);
+      try {
+        const res = await apiRequest<AdminOverviewResponse>('/api/admin/overview');
+        setOverview(res);
+        if (!silent && res.adminSettings) {
+          setEditableSettings(res.adminSettings);
+        }
+      } catch (err) {
+        if (!silent) {
+          showToast(
+            err instanceof Error ? err.message : 'Erreur chargement administration.',
+            'error'
+          );
+        }
+      } finally {
+        if (!silent) setLoadingData(false);
       }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Erreur chargement administration.', 'error');
-    } finally {
-      setLoadingData(false);
-    }
-  }, [showToast]);
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     if (user?.role === 'admin') {
-      loadAdminOverview();
+      loadAdminOverview(false);
+      const timer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          loadAdminOverview(true);
+        }
+      }, 15000);
+      return () => window.clearInterval(timer);
     }
   }, [user, loadAdminOverview]);
 
@@ -531,7 +550,7 @@ export const AdminPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={loadAdminOverview}
+            onClick={() => loadAdminOverview(false)}
             className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-white cursor-pointer"
           >
             Actualiser
@@ -1367,9 +1386,125 @@ export const AdminPage: React.FC = () => {
             </div>
           )}
 
-          {/* 8. CONTENUS DU SITE, FAQ, RÉALISATIONS & STRIPE */}
+          {/* 8. CONTENUS DU SITE, MOT DE PASSE PATRON, AVIS CLIENTS & STRIPE */}
           {tab === 'cms' && (
             <div className="space-y-8">
+              {/* 8A. CHANGER MON MOT DE PASSE PATRON EN 1 CLIC */}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (newPatronPass.trim().length < 4) {
+                    showToast('Choisissez au moins 4 caractères.', 'error');
+                    return;
+                  }
+                  setSavingPatronPass(true);
+                  try {
+                    await apiRequest('/api/admin/password', {
+                      method: 'PUT',
+                      body: JSON.stringify({ newPassword: newPatronPass.trim() }),
+                    });
+                    setNewPatronPass('');
+                    showToast('Nouveau mot de passe Patron enregistré !', 'success');
+                  } catch (err) {
+                    showToast(
+                      err instanceof Error ? err.message : 'Erreur changement mot de passe.',
+                      'error'
+                    );
+                  } finally {
+                    setSavingPatronPass(false);
+                  }
+                }}
+                className="p-6 rounded-2xl bg-[#0C0F1A] border border-emerald-400/30 space-y-3"
+              >
+                <h2 className="font-display font-bold text-lg text-white">
+                  Mon mot de passe Patron
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Changez votre mot de passe d’accès quand vous voulez (minimum 4 caractères) :
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    value={newPatronPass}
+                    onChange={(e) => setNewPatronPass(e.target.value)}
+                    placeholder="Nouveau mot de passe simple (ex : greg2026)"
+                    className="flex-1 rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingPatronPass}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm cursor-pointer"
+                  >
+                    {savingPatronPass ? 'Enregistrement...' : 'Enregistrer le mot de passe'}
+                  </button>
+                </div>
+              </form>
+
+              {/* 8B. AVIS CLIENTS PUBLIÉS SUR L'ACCUEIL */}
+              <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4">
+                <h2 className="font-display font-bold text-lg text-white">
+                  Avis clients vérifiés ({overview?.reviews?.length || 0})
+                </h2>
+                {!overview?.reviews || overview.reviews.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    Dès qu’un client valide son site de test avec un 👍, son avis apparaît
+                    automatiquement sur la page d’accueil et ici.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {overview.reviews.map((rev) => (
+                      <div
+                        key={rev.id}
+                        className="p-4 rounded-xl bg-[#080A12] border border-white/10 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 text-xs font-bold text-white">
+                            <span>{rev.authorName}</span>
+                            <span className="text-amber-400">{'★'.repeat(rev.rating)}</span>
+                            {!rev.visible && (
+                              <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] text-slate-400">
+                                Masqué
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-300">« {rev.comment} »</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/api/admin/reviews/${rev.id}/visibility`, {
+                                method: 'PUT',
+                                body: JSON.stringify({ visible: !rev.visible }),
+                              });
+                              await loadAdminOverview(true);
+                              await refreshCatalog();
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white cursor-pointer"
+                          >
+                            {rev.visible ? 'Masquer' : 'Afficher'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await apiRequest(`/api/admin/reviews/${rev.id}`, {
+                                method: 'DELETE',
+                              });
+                              await loadAdminOverview(true);
+                              await refreshCatalog();
+                              showToast('Avis supprimé.', 'info');
+                            }}
+                            className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <form
                 onSubmit={handleSaveSettings}
                 className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4"
@@ -2736,6 +2871,33 @@ const OrderAdminCard: React.FC<{
   const [paymentLinkUrl, setPaymentLinkUrl] = useState<string>(order.paymentLinkUrl || '');
   const [sendingTest, setSendingTest] = useState(false);
   const [sendingLive, setSendingLive] = useState(false);
+  const [generatingAutoDemo, setGeneratingAutoDemo] = useState(false);
+  const [editingPrice, setEditingPrice] = useState(false);
+  const [priceDraft, setPriceDraft] = useState<string>(String(order.amount));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletingOrder, setDeletingOrder] = useState(false);
+
+  // Keep card fields in sync whenever overview refreshes in the background
+  useEffect(() => {
+    setOrderStatus(order.orderStatus);
+    setPaymentStatus(order.paymentStatus);
+    setProgressPercent(order.progressPercent);
+    setStagingUrl(order.stagingUrl || '');
+    setLiveUrl(order.liveUrl || '');
+    setDeliveryNotes(order.deliveryNotes || '');
+    setPaymentLinkUrl(order.paymentLinkUrl || '');
+    setPriceDraft(String(order.amount));
+  }, [
+    order.updatedAt,
+    order.orderStatus,
+    order.paymentStatus,
+    order.progressPercent,
+    order.stagingUrl,
+    order.liveUrl,
+    order.deliveryNotes,
+    order.paymentLinkUrl,
+    order.amount,
+  ]);
 
   const clientTrackingFullUrl = order.accessToken
     ? `${window.location.origin}/suivi/${order.accessToken}`
@@ -2760,9 +2922,10 @@ const OrderAdminCard: React.FC<{
   const testReadyMessage = `Bonjour ${order.userName || ''}, votre site de test pour ${order.projectName} est prêt ! Cliquez ici pour le voir et mettre un 👍 ou un 👎 : ${clientTrackingFullUrl}`;
   const liveReadyMessage = `Bonjour ${order.userName || ''}, félicitations ! Votre vrai site officiel est en ligne ici : ${order.liveUrl || clientTrackingFullUrl}`;
 
+  // Standard RFC 5724 iOS & Android SMS URI (?body=, NOT ?&body=)
   const testSmsHref = rawPhone
-    ? `sms:${rawPhone}?&body=${encodeURIComponent(testReadyMessage)}`
-    : `sms:?&body=${encodeURIComponent(testReadyMessage)}`;
+    ? `sms:${rawPhone}?body=${encodeURIComponent(testReadyMessage)}`
+    : `sms:?body=${encodeURIComponent(testReadyMessage)}`;
   const testWhatsappHref = intlPhoneForWhatsapp
     ? `https://wa.me/${intlPhoneForWhatsapp}?text=${encodeURIComponent(testReadyMessage)}`
     : `https://wa.me/?text=${encodeURIComponent(testReadyMessage)}`;
@@ -2771,14 +2934,91 @@ const OrderAdminCard: React.FC<{
   )}&body=${encodeURIComponent(testReadyMessage)}`;
 
   const liveSmsHref = rawPhone
-    ? `sms:${rawPhone}?&body=${encodeURIComponent(liveReadyMessage)}`
-    : `sms:?&body=${encodeURIComponent(liveReadyMessage)}`;
+    ? `sms:${rawPhone}?body=${encodeURIComponent(liveReadyMessage)}`
+    : `sms:?body=${encodeURIComponent(liveReadyMessage)}`;
   const liveWhatsappHref = intlPhoneForWhatsapp
     ? `https://wa.me/${intlPhoneForWhatsapp}?text=${encodeURIComponent(liveReadyMessage)}`
     : `https://wa.me/?text=${encodeURIComponent(liveReadyMessage)}`;
   const liveMailHref = `mailto:${order.userEmail || ''}?subject=${encodeURIComponent(
     `Votre site officiel est en ligne — ${order.projectName}`
   )}&body=${encodeURIComponent(liveReadyMessage)}`;
+
+  const handleNativeShare = async (msg: string) => {
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: order.projectName,
+          text: msg,
+        });
+        return;
+      } catch {
+        // user cancelled share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(msg);
+      showToast('Message copié !', 'success');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleAutoGenerateDemo = async () => {
+    setGeneratingAutoDemo(true);
+    try {
+      const res = await apiRequest<{ slug: string }>('/api/admin/demos', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderId: order.id,
+          quoteId: order.quoteId,
+          durationHours: 72,
+          domainExt: ext === '.com' ? '.com' : '.fr',
+        }),
+      });
+      await onRefreshOverview();
+      setStagingUrl(`/demo/${res.slug}`);
+      showToast(
+        'Site de test généré et envoyé sur la page du client ! Cliquez sur SMS ou WhatsApp pour le prévenir.',
+        'success'
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur génération démo.', 'error');
+    } finally {
+      setGeneratingAutoDemo(false);
+    }
+  };
+
+  const handleSaveCustomPrice = async () => {
+    const parsed = Math.round(Number(priceDraft));
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      showToast('Indiquez un tarif valide supérieur à 0 €.', 'error');
+      return;
+    }
+    try {
+      await apiRequest(`/api/admin/orders/${order.id}/amount`, {
+        method: 'PUT',
+        body: JSON.stringify({ amount: parsed }),
+      });
+      setEditingPrice(false);
+      await onRefreshOverview();
+      showToast(`Nouveau prix enregistré : ${parsed} €`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur modification prix.', 'error');
+    }
+  };
+
+  const handleDeleteOrder = async () => {
+    setDeletingOrder(true);
+    try {
+      await apiRequest(`/api/admin/orders/${order.id}`, { method: 'DELETE' });
+      await onRefreshOverview();
+      showToast(`Demande ${order.reference} supprimée.`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur suppression.', 'error');
+    } finally {
+      setDeletingOrder(false);
+    }
+  };
 
   const handleSendTestLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2845,9 +3085,46 @@ const OrderAdminCard: React.FC<{
             <span className="font-mono-tech text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-400/30 px-2.5 py-0.5 rounded-full">
               {order.reference}
             </span>
-            <span className="font-mono-tech text-xs font-bold text-emerald-300">
-              {order.amount.toLocaleString('fr-FR')} {currencySymbol}
-            </span>
+            {editingPrice ? (
+              <span className="inline-flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  value={priceDraft}
+                  onChange={(e) => setPriceDraft(e.target.value)}
+                  className="w-20 rounded-lg bg-[#080B14] border border-emerald-400/50 px-2 py-0.5 text-xs font-mono-tech text-white"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveCustomPrice}
+                  className="px-2 py-0.5 rounded-lg bg-emerald-500 text-slate-950 text-[11px] font-bold cursor-pointer"
+                >
+                  OK
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingPrice(false);
+                    setPriceDraft(String(order.amount));
+                  }}
+                  className="px-1.5 py-0.5 text-[11px] text-slate-400 cursor-pointer"
+                >
+                  ✕
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingPrice(true)}
+                title="Modifier le tarif pour ce client"
+                className="font-mono-tech text-xs font-bold text-emerald-300 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>
+                  {order.amount.toLocaleString('fr-FR')} {currencySymbol}
+                </span>
+                <Pencil className="w-3 h-3 opacity-70" />
+              </button>
+            )}
             {order.paymentStatus === 'paid' ? (
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-bold text-emerald-200">
                 💰 PAYÉ
@@ -2909,6 +3186,35 @@ const OrderAdminCard: React.FC<{
             <FileText className="w-3.5 h-3.5 text-slate-300" />
             <span>Détails</span>
           </button>
+
+          {confirmDelete ? (
+            <div className="inline-flex items-center gap-1.5 bg-rose-500/15 border border-rose-400/40 rounded-xl px-2.5 py-1.5">
+              <button
+                type="button"
+                disabled={deletingOrder}
+                onClick={handleDeleteOrder}
+                className="px-2 py-1 rounded-lg bg-rose-500 text-white text-xs font-bold cursor-pointer"
+              >
+                {deletingOrder ? '...' : 'Confirmer suppression'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="px-1.5 py-1 text-xs text-slate-300 cursor-pointer"
+              >
+                Annuler
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              title="Supprimer cette demande"
+              className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-400/25 text-rose-300 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -2920,37 +3226,53 @@ const OrderAdminCard: React.FC<{
       )}
 
       {/* =================================================================== */}
-      {/* ÉTAPE A : COLLER LE LIEN DU SITE DE TEST                            */}
+      {/* ÉTAPE A : GÉNÉRER EN 1 CLIC OU COLLER LE LIEN DU SITE DE TEST       */}
       {/* =================================================================== */}
       <form
         onSubmit={handleSendTestLink}
-        className="p-4 rounded-2xl bg-[#080B14] border border-indigo-400/30 space-y-2.5"
+        className="p-4 rounded-2xl bg-[#080B14] border border-indigo-400/30 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
             <span className="w-5 h-5 rounded-full bg-indigo-500 text-white text-xs flex items-center justify-center font-bold">
               2
             </span>
-            <span>Coller le lien du site de test à envoyer au client</span>
+            <span>Envoyer le site de test au client</span>
           </label>
-          {order.stagingUrl && (
-            <a
-              href={order.stagingUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[11px] text-indigo-300 underline inline-flex items-center gap-1"
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={generatingAutoDemo}
+              onClick={handleAutoGenerateDemo}
+              className="px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-[11px] font-bold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Ouvrir le test actuel</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
-          )}
+              {generatingAutoDemo ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              )}
+              <span>⚡ Générer un aperçu automatique en 1 clic</span>
+            </button>
+
+            {order.stagingUrl && (
+              <a
+                href={order.stagingUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-indigo-300 underline inline-flex items-center gap-1"
+              >
+                <span>Ouvrir le test actuel</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
         </div>
         <div className="flex flex-col sm:flex-row gap-2.5">
           <input
             type="text"
             value={stagingUrl}
             onChange={(e) => setStagingUrl(e.target.value)}
-            placeholder="Collez ici le lien du site de test (ex : https://...)"
+            placeholder="Ou collez ici votre propre lien de test (ex : https://...)"
             className="flex-1 rounded-xl bg-[#0D111E] border border-white/15 px-3.5 py-2.5 text-xs sm:text-sm text-white"
           />
           <button
@@ -2963,19 +3285,19 @@ const OrderAdminCard: React.FC<{
           </button>
         </div>
 
-        {/* 1-CLICK IPHONE SMS / WHATSAPP / MAIL BUTTONS ONCE TEST LINK IS SAVED */}
+        {/* 1-CLICK IPHONE SMS / WHATSAPP / MAIL / SHARE BUTTONS ONCE TEST LINK IS SAVED */}
         {order.stagingUrl && clientTrackingFullUrl && (
           <div className="pt-2 space-y-2 border-t border-white/10">
             <p className="text-[11px] text-emerald-200">
-              ✅ <strong>Déjà visible sur le site du client !</strong> Et pour le prévenir en 1 clic
-              avec son numéro / e-mail déjà rempli :
+              ✅ <strong>Déjà visible sur la page du client !</strong> Et pour le prévenir en 1 clic
+              sur votre iPhone :
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <a
                 href={testSmsHref}
                 className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
               >
-                <span>📱 Lui envoyer par SMS</span>
+                <span>📱 SMS</span>
               </a>
               <a
                 href={testWhatsappHref}
@@ -2983,14 +3305,22 @@ const OrderAdminCard: React.FC<{
                 rel="noreferrer"
                 className="py-2.5 px-3 rounded-xl bg-[#25D366] hover:opacity-90 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
               >
-                <span>💬 Lui envoyer sur WhatsApp</span>
+                <span>💬 WhatsApp</span>
               </a>
               <a
                 href={testMailHref}
                 className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5"
               >
-                <span>✉️ Lui envoyer par Mail</span>
+                <span>✉️ Mail</span>
               </a>
+              <button
+                type="button"
+                onClick={() => handleNativeShare(testReadyMessage)}
+                className="py-2.5 px-3 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/35 text-indigo-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Partager</span>
+              </button>
             </div>
           </div>
         )}
@@ -3110,18 +3440,18 @@ const OrderAdminCard: React.FC<{
           </button>
         </div>
 
-        {/* 1-CLICK IPHONE SMS / WHATSAPP / MAIL BUTTONS ONCE FINAL .FR / .COM IS SAVED */}
+        {/* 1-CLICK IPHONE SMS / WHATSAPP / MAIL / SHARE BUTTONS ONCE FINAL .FR / .COM IS SAVED */}
         {order.liveUrl && (
           <div className="pt-2 space-y-2 border-t border-white/10">
             <p className="text-[11px] text-emerald-200">
               🎉 <strong>Vrai site enregistré !</strong> Prévenez le client en 1 clic :
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <a
                 href={liveSmsHref}
                 className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
               >
-                <span>📱 Envoyer vrai site par SMS</span>
+                <span>📱 SMS</span>
               </a>
               <a
                 href={liveWhatsappHref}
@@ -3129,14 +3459,22 @@ const OrderAdminCard: React.FC<{
                 rel="noreferrer"
                 className="py-2.5 px-3 rounded-xl bg-[#25D366] hover:opacity-90 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
               >
-                <span>💬 Envoyer sur WhatsApp</span>
+                <span>💬 WhatsApp</span>
               </a>
               <a
                 href={liveMailHref}
                 className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5"
               >
-                <span>✉️ Envoyer par Mail</span>
+                <span>✉️ Mail</span>
               </a>
+              <button
+                type="button"
+                onClick={() => handleNativeShare(liveReadyMessage)}
+                className="py-2.5 px-3 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/35 text-indigo-100 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Partager</span>
+              </button>
             </div>
           </div>
         )}

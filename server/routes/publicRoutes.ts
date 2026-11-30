@@ -168,6 +168,14 @@ publicRouter.get('/demo/:slug', (req, res) => {
     demo.status === 'expired' ||
     (demo.status === 'active' && Number.isFinite(expiresMs) && nowMs > expiresMs);
 
+  let trackingToken = '';
+  if (demo.orderId) {
+    const ord = db
+      .prepare(`SELECT access_token FROM orders WHERE id = ?`)
+      .get(demo.orderId) as { access_token?: string } | undefined;
+    if (ord?.access_token) trackingToken = ord.access_token;
+  }
+
   // If expired and unpaid, do NOT leak configSnapshot or externalTestUrl!
   if (isExpired) {
     res.json({
@@ -183,19 +191,12 @@ publicRouter.get('/demo/:slug', (req, res) => {
         isExpired: true,
         durationHours: demo.durationHours,
         expiresAt: demo.expiresAt,
+        trackingToken: trackingToken || undefined,
         configSnapshot: null,
       },
       designs: [],
     });
     return;
-  }
-
-  let trackingToken = '';
-  if (demo.orderId) {
-    const ord = db
-      .prepare(`SELECT access_token FROM orders WHERE id = ?`)
-      .get(demo.orderId) as { access_token?: string } | undefined;
-    if (ord?.access_token) trackingToken = ord.access_token;
   }
 
   res.json({
@@ -254,30 +255,42 @@ publicRouter.post(['/public/quote-request', '/quote-request'], (req, res) => {
 
   const now = new Date().toISOString();
   let userId: number;
-  let notifyName = rawContact;
-  let notifyEmail = rawEmail;
-  let notifyPhone = rawPhone;
+  const notifyName = rawContact;
+  const notifyEmail = rawEmail;
+  const notifyPhone = rawPhone;
 
-  if (req.user) {
+  if (
+    req.user &&
+    req.user.role !== 'admin' &&
+    req.user.email.trim().toLowerCase() === rawEmail
+  ) {
     userId = req.user.id;
-    notifyName = rawContact || req.user.fullName;
-    notifyEmail = rawEmail || req.user.email;
-    notifyPhone = rawPhone || req.user.phone;
+    if (rawPhone || rawCompany || rawContact) {
+      db.prepare(
+        `UPDATE users
+         SET phone = CASE WHEN ? != '' THEN ? ELSE phone END,
+             company_name = CASE WHEN ? != '' THEN ? ELSE company_name END,
+             full_name = CASE WHEN ? != '' THEN ? ELSE full_name END
+         WHERE id = ?`
+      ).run(rawPhone, rawPhone, rawCompany, rawCompany, rawContact, rawContact, userId);
+    }
   } else {
     const existingUser = db
-      .prepare(`SELECT id, full_name, email, phone FROM users WHERE lower(email) = ?`)
+      .prepare(`SELECT id, full_name, email, phone, role FROM users WHERE lower(email) = ?`)
       .get(rawEmail) as
-      | { id: number; full_name: string; email: string; phone: string }
+      | { id: number; full_name: string; email: string; phone: string; role: 'client' | 'admin' }
       | undefined;
 
     if (existingUser) {
       userId = existingUser.id;
-      if (rawPhone && !existingUser.phone) {
-        db.prepare(`UPDATE users SET phone = ?, company_name = COALESCE(NULLIF(company_name, ''), ?) WHERE id = ?`).run(
-          rawPhone,
-          rawCompany,
-          userId
-        );
+      if (existingUser.role !== 'admin') {
+        db.prepare(
+          `UPDATE users
+           SET phone = CASE WHEN ? != '' THEN ? ELSE phone END,
+               company_name = CASE WHEN ? != '' THEN ? ELSE company_name END,
+               full_name = CASE WHEN ? != '' THEN ? ELSE full_name END
+           WHERE id = ?`
+        ).run(rawPhone, rawPhone, rawCompany, rawCompany, rawContact, rawContact, userId);
       }
     } else {
       const randomSecret = crypto.randomBytes(24).toString('hex');
@@ -491,18 +504,19 @@ function getTrackingOrderByToken(token: string): RawTrackingOrderRow | undefined
 }
 
 function mapTrackingOrder(row: RawTrackingOrderRow, hasReview: boolean): OrderRecord {
+  const cfg = JSON.parse(row.config_snapshot_json) as SiteConfigurationData;
   return {
     id: row.id,
     reference: row.reference,
     accessToken: row.access_token,
     userId: row.user_id,
-    userEmail: row.user_email,
-    userName: row.user_name,
-    userPhone: row.user_phone,
+    userEmail: cfg.company.email || row.user_email,
+    userName: cfg.company.contactName || row.user_name,
+    userPhone: cfg.company.phone || row.user_phone,
     quoteId: row.quote_id,
     configurationId: row.configuration_id,
     projectName: row.project_name,
-    configSnapshot: JSON.parse(row.config_snapshot_json) as SiteConfigurationData,
+    configSnapshot: cfg,
     amount: row.amount,
     orderStatus: row.order_status,
     paymentStatus: row.payment_status,
@@ -668,6 +682,47 @@ publicRouter.post('/suivi/:token/vote', (req, res) => {
      WHERE id = ?`
   ).run(vote, message, now, nextStatus, nextProgress, now, row.id);
 
+  // When client approves 👍, ensure domain extension & displayed amount are 100% synced so Checkout matches to the cent
+  if (vote === 'up' && row.payment_status !== 'paid') {
+    const cfg = JSON.parse(row.config_snapshot_json) as SiteConfigurationData;
+    const feats = cfg.features || [];
+    const hasPaidDomainFeat = feats.some((f) =>
+      ['domain-fr', 'domain-com', 'domain-net'].includes(f)
+    );
+    if (!hasPaidDomainFeat && cfg.company.domainStatus !== 'already_have') {
+      const oldBreakdown = calculatePriceBreakdown(
+        cfg,
+        getPricingTiers(),
+        getDesignTemplates(),
+        getFeaturesCatalog()
+      );
+      const nextFeats = feats.filter((f) => f !== 'domain-setup').concat('domain-fr');
+      const syncedCfg: SiteConfigurationData = {
+        ...cfg,
+        features: nextFeats,
+        company: {
+          ...cfg.company,
+          domainExtension: '.fr',
+          domainName:
+            cfg.company.domainName ||
+            sanitizeDomainRoot(cfg.company.companyName || row.project_name),
+          domainStatus: 'need_new',
+        },
+      };
+      const newBreakdown = calculatePriceBreakdown(
+        syncedCfg,
+        getPricingTiers(),
+        getDesignTemplates(),
+        getFeaturesCatalog()
+      );
+      const customDelta = row.amount - oldBreakdown.estimatedTotal;
+      const nextAmt = Math.max(1, newBreakdown.estimatedTotal + customDelta);
+      db.prepare(
+        `UPDATE orders SET config_snapshot_json = ?, amount = ?, updated_at = ? WHERE id = ?`
+      ).run(JSON.stringify(syncedCfg), nextAmt, now, row.id);
+    }
+  }
+
   let savedReview: ClientReview | null = null;
   const rating = Number(req.body?.rating || 5);
   const reviewComment =
@@ -812,6 +867,13 @@ publicRouter.put('/suivi/:token/domain', (req, res) => {
     },
   };
 
+  const oldBreakdown = calculatePriceBreakdown(
+    cfg,
+    getPricingTiers(),
+    getDesignTemplates(),
+    getFeaturesCatalog()
+  );
+
   const breakdown = calculatePriceBreakdown(
     updatedCfg,
     getPricingTiers(),
@@ -820,7 +882,12 @@ publicRouter.put('/suivi/:token/domain', (req, res) => {
   );
 
   const now = new Date().toISOString();
-  const nextAmount = row.payment_status === 'paid' ? row.amount : breakdown.estimatedTotal;
+  // Preserve any custom discount/override set by Admin while applying exact domain price difference
+  const adminCustomDelta = row.amount - oldBreakdown.estimatedTotal;
+  const nextAmount =
+    row.payment_status === 'paid'
+      ? row.amount
+      : Math.max(1, breakdown.estimatedTotal + adminCustomDelta);
 
   db.prepare(
     `UPDATE orders SET config_snapshot_json = ?, amount = ?, updated_at = ? WHERE id = ?`
@@ -939,5 +1006,90 @@ publicRouter.post('/suivi/:token/checkout', async (req, res) => {
       error: err instanceof Error ? err.message : 'Impossible d’initialiser le paiement.',
     });
   }
+});
+
+// Client can add a precision / note while waiting for the test site
+publicRouter.put('/suivi/:token/note', (req, res) => {
+  const row = getTrackingOrderByToken(req.params.token);
+  if (!row) {
+    res.status(404).json({ error: 'Lien de suivi introuvable.' });
+    return;
+  }
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1500) : '';
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE orders SET delivery_notes = ?, updated_at = ? WHERE id = ?`).run(
+    note,
+    now,
+    row.id
+  );
+  const updated = getTrackingOrderByToken(req.params.token)!;
+  const hasRev = Boolean(db.prepare(`SELECT id FROM client_reviews WHERE order_id = ?`).get(row.id));
+  res.json({ order: mapTrackingOrder(updated, hasRev) });
+});
+
+// Passwordless project recovery for clients who changed device or closed their tab
+publicRouter.post(['/public/recover-suivi', '/recover-suivi'], (req, res) => {
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const hint = typeof req.body?.hint === 'string' ? req.body.hint.trim().toLowerCase() : '';
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    res.status(400).json({ error: 'Indiquez l’adresse e-mail utilisée lors de votre demande.' });
+    return;
+  }
+  if (hint.length < 2) {
+    res.status(400).json({
+      error: 'Indiquez le nom de votre projet/entreprise, votre téléphone ou la référence CMD-...',
+    });
+    return;
+  }
+
+  const rows = db
+    .prepare(
+      `SELECT o.access_token, o.reference, o.project_name, o.config_snapshot_json, u.email as user_email, u.phone as user_phone
+       FROM orders o
+       JOIN users u ON u.id = o.user_id
+       WHERE o.access_token != ''
+       ORDER BY o.created_at DESC`
+    )
+    .all() as {
+    access_token: string;
+    reference: string;
+    project_name: string;
+    config_snapshot_json: string;
+    user_email: string;
+    user_phone: string;
+  }[];
+
+  const cleanDigits = (s: string) => s.replace(/\D/g, '');
+  const hintDigits = cleanDigits(hint);
+
+  const matched = rows.find((r) => {
+    const cfg = JSON.parse(r.config_snapshot_json) as SiteConfigurationData;
+    const orderEmail = (cfg.company.email || r.user_email || '').trim().toLowerCase();
+    if (orderEmail !== email) return false;
+
+    const refMatch = r.reference.toLowerCase() === hint;
+    const projMatch =
+      r.project_name.toLowerCase().includes(hint) ||
+      (cfg.company.companyName || '').toLowerCase().includes(hint);
+    const phoneDigits = cleanDigits(cfg.company.phone || r.user_phone || '');
+    const phoneMatch = hintDigits.length >= 6 && phoneDigits.endsWith(hintDigits.slice(-6));
+
+    return refMatch || projMatch || phoneMatch;
+  });
+
+  if (!matched) {
+    res.status(404).json({
+      error:
+        'Aucune demande trouvée avec ces informations. Vérifiez l’e-mail et le nom de votre entreprise (ou référence CMD-...).',
+    });
+    return;
+  }
+
+  res.json({
+    trackingUrl: `/suivi/${matched.access_token}`,
+    reference: matched.reference,
+    projectName: matched.project_name,
+  });
 });
 

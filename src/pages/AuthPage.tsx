@@ -20,6 +20,33 @@ export const AuthPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Quick passwordless tracking recovery
+  const [recoverEmail, setRecoverEmail] = useState('');
+  const [recoverHint, setRecoverHint] = useState('');
+  const [recovering, setRecovering] = useState(false);
+
+  const handleRecoverSuivi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRecovering(true);
+    try {
+      const res = await apiRequest<{ trackingUrl: string }>('/api/public/recover-suivi', {
+        method: 'POST',
+        body: JSON.stringify({ email: recoverEmail, hint: recoverHint }),
+      });
+      try {
+        localStorage.setItem('av_active_suivi', res.trackingUrl);
+      } catch {
+        // ignore
+      }
+      showToast('Projet retrouvé ! Ouverture de votre suivi...', 'success');
+      navigate(res.trackingUrl);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Demande introuvable.', 'error');
+    } finally {
+      setRecovering(false);
+    }
+  };
+
   useEffect(() => {
     setMode(location.pathname === '/inscription' ? 'register' : 'login');
   }, [location.pathname]);
@@ -59,7 +86,56 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-14 bg-architectural-grid">
+    <div className="min-h-[calc(100dvh-72px)] flex flex-col items-center justify-center gap-5 px-4 py-12 bg-architectural-grid">
+      {/* 1. RETROUVER MON PROJET SANS MOT DE PASSE */}
+      <form
+        onSubmit={handleRecoverSuivi}
+        className="max-w-md w-full rounded-3xl bg-[#0C0F1A] border border-emerald-400/35 p-6 sm:p-7 shadow-2xl space-y-4"
+      >
+        <div className="space-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+            Accès rapide client (sans mot de passe)
+          </span>
+          <h2 className="font-display text-lg sm:text-xl font-bold text-white">
+            Retrouver le suivi de mon site 👍/👎
+          </h2>
+          <p className="text-xs text-slate-400">
+            Vous avez déjà envoyé une demande ? Entrez simplement votre e-mail et le nom de votre
+            projet (ou référence CMD-...) :
+          </p>
+        </div>
+
+        <div className="space-y-2.5">
+          <input
+            type="email"
+            required
+            value={recoverEmail}
+            onChange={(e) => setRecoverEmail(e.target.value)}
+            placeholder="Votre e-mail utilisé lors de la demande"
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+          />
+          <input
+            type="text"
+            required
+            value={recoverHint}
+            onChange={(e) => setRecoverHint(e.target.value)}
+            placeholder="Nom d’entreprise, téléphone ou référence CMD-..."
+            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={recovering}
+          className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+        >
+          {recovering && <Loader2 className="w-4 h-4 animate-spin" />}
+          <span>Ouvrir le suivi de mon site</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </form>
+
+      {/* 2. COMPTE CLIENT CLASSIQUE */}
       <div className="max-w-md w-full rounded-3xl bg-[#0C0F1A] border border-white/12 p-7 sm:p-9 shadow-2xl space-y-6">
         <div className="space-y-2 text-center">
           <span className="inline-flex items-center gap-1.5 text-xs font-mono-tech uppercase tracking-wider text-indigo-400">

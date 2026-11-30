@@ -182,34 +182,37 @@ adminRouter.get('/overview', (_req, res) => {
     updated_at: string;
   }[];
 
-  const orders: OrderRecord[] = orderRows.map((o) => ({
-    id: o.id,
-    reference: o.reference,
-    accessToken: o.access_token || '',
-    userId: o.user_id,
-    userEmail: o.user_email,
-    userName: o.user_name,
-    userPhone: o.user_phone || '',
-    quoteId: o.quote_id,
-    configurationId: o.configuration_id,
-    projectName: o.project_name,
-    configSnapshot: JSON.parse(o.config_snapshot_json) as SiteConfigurationData,
-    amount: o.amount,
-    orderStatus: o.order_status,
-    paymentStatus: o.payment_status,
-    progressPercent: o.progress_percent,
-    stagingUrl: o.staging_url,
-    liveUrl: o.live_url || '',
-    testVote: o.test_vote || 'none',
-    clientFeedback: o.client_feedback || '',
-    clientFeedbackAt: o.client_feedback_at || null,
-    hasReview: reviewedOrderIds.has(o.id),
-    deliveryNotes: o.delivery_notes,
-    paymentLinkUrl: o.payment_link_url || '',
-    stripeSessionId: o.stripe_session_id,
-    createdAt: o.created_at,
-    updatedAt: o.updated_at,
-  }));
+  const orders: OrderRecord[] = orderRows.map((o) => {
+    const cfg = JSON.parse(o.config_snapshot_json) as SiteConfigurationData;
+    return {
+      id: o.id,
+      reference: o.reference,
+      accessToken: o.access_token || '',
+      userId: o.user_id,
+      userEmail: cfg.company.email || o.user_email,
+      userName: cfg.company.contactName || o.user_name,
+      userPhone: cfg.company.phone || o.user_phone || '',
+      quoteId: o.quote_id,
+      configurationId: o.configuration_id,
+      projectName: o.project_name,
+      configSnapshot: cfg,
+      amount: o.amount,
+      orderStatus: o.order_status,
+      paymentStatus: o.payment_status,
+      progressPercent: o.progress_percent,
+      stagingUrl: o.staging_url,
+      liveUrl: o.live_url || '',
+      testVote: o.test_vote || 'none',
+      clientFeedback: o.client_feedback || '',
+      clientFeedbackAt: o.client_feedback_at || null,
+      hasReview: reviewedOrderIds.has(o.id),
+      deliveryNotes: o.delivery_notes,
+      paymentLinkUrl: o.payment_link_url || '',
+      stripeSessionId: o.stripe_session_id,
+      createdAt: o.created_at,
+      updatedAt: o.updated_at,
+    };
+  });
 
   const notes = db
     .prepare(
@@ -382,6 +385,20 @@ adminRouter.put('/orders/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+function extractCleanUrl(input: string, allowRelative = false): string {
+  const trimmed = (input || '').trim();
+  if (!trimmed) return '';
+  if (allowRelative && trimmed.startsWith('/')) {
+    return trimmed.split(/\s+/)[0];
+  }
+  const httpMatch = trimmed.match(/https?:\/\/[^\s"'<>]+/i);
+  if (httpMatch) {
+    return httpMatch[0];
+  }
+  const domainLike = trimmed.split(/\s+/)[0].replace(/^\/+/, '');
+  return domainLike ? `https://${domainLike}` : '';
+}
+
 // 1-Click Send Test Site Link to Client (resets vote to 'none' so client can vote 👍 / 👎)
 adminRouter.put('/orders/:id/test-link', (req, res) => {
   const orderId = Number(req.params.id);
@@ -396,13 +413,13 @@ adminRouter.put('/orders/:id/test-link', (req, res) => {
     return;
   }
 
-  let rawUrl = typeof req.body?.stagingUrl === 'string' ? req.body.stagingUrl.trim() : '';
+  const rawUrl = extractCleanUrl(
+    typeof req.body?.stagingUrl === 'string' ? req.body.stagingUrl : '',
+    true
+  );
   if (!rawUrl) {
     res.status(400).json({ error: 'Veuillez coller le lien du site de test.' });
     return;
-  }
-  if (!/^https?:\/\//i.test(rawUrl) && !rawUrl.startsWith('/')) {
-    rawUrl = `https://${rawUrl}`;
   }
 
   const now = new Date().toISOString();
@@ -441,13 +458,13 @@ adminRouter.put('/orders/:id/live-link', (req, res) => {
     return;
   }
 
-  let rawUrl = typeof req.body?.liveUrl === 'string' ? req.body.liveUrl.trim() : '';
+  const rawUrl = extractCleanUrl(
+    typeof req.body?.liveUrl === 'string' ? req.body.liveUrl : '',
+    false
+  );
   if (!rawUrl) {
     res.status(400).json({ error: 'Veuillez coller le lien final (.fr / .com).' });
     return;
-  }
-  if (!/^https?:\/\//i.test(rawUrl)) {
-    rawUrl = `https://${rawUrl}`;
   }
 
   const now = new Date().toISOString();
@@ -472,6 +489,62 @@ adminRouter.put('/orders/:id/live-link', (req, res) => {
   });
 });
 
+// Quick Price Adjustment on an Order (e.g. special discount or custom price)
+adminRouter.put('/orders/:id/amount', (req, res) => {
+  const orderId = Number(req.params.id);
+  const parsed = Math.round(Number(req.body?.amount));
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    res.status(400).json({ error: 'Indiquez un tarif valide supérieur à 0 €.' });
+    return;
+  }
+  const existing = db
+    .prepare(`SELECT id, quote_id FROM orders WHERE id = ?`)
+    .get(orderId) as { id: number; quote_id: number } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Projet introuvable.' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE orders SET amount = ?, updated_at = ? WHERE id = ?`).run(
+    parsed,
+    now,
+    orderId
+  );
+  if (existing.quote_id) {
+    db.prepare(`UPDATE quotes SET final_price = ?, updated_at = ? WHERE id = ?`).run(
+      parsed,
+      now,
+      existing.quote_id
+    );
+  }
+  res.json({ ok: true, amount: parsed });
+});
+
+// Delete a Test / Cancelled Order cleanly from Admin
+adminRouter.delete('/orders/:id', (req, res) => {
+  const orderId = Number(req.params.id);
+  const existing = db
+    .prepare(`SELECT id, quote_id, configuration_id FROM orders WHERE id = ?`)
+    .get(orderId) as
+    | { id: number; quote_id: number; configuration_id: number }
+    | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Demande introuvable.' });
+    return;
+  }
+  db.prepare(`DELETE FROM client_reviews WHERE order_id = ?`).run(orderId);
+  db.prepare(`DELETE FROM demo_sites WHERE order_id = ?`).run(orderId);
+  db.prepare(`DELETE FROM internal_notes WHERE entity_type = 'order' AND entity_id = ?`).run(
+    orderId
+  );
+  db.prepare(`DELETE FROM orders WHERE id = ?`).run(orderId);
+  if (existing.quote_id) {
+    db.prepare(`DELETE FROM demo_sites WHERE quote_id = ?`).run(existing.quote_id);
+    db.prepare(`DELETE FROM quotes WHERE id = ?`).run(existing.quote_id);
+  }
+  res.json({ ok: true });
+});
+
 // Reviews Moderation
 adminRouter.put('/reviews/:id/visibility', (req, res) => {
   const reviewId = Number(req.params.id);
@@ -488,9 +561,9 @@ adminRouter.delete('/reviews/:id', (req, res) => {
 
 // 1-Click Admin Password Update (while logged in as admin — no old password needed)
 adminRouter.put('/password', (req, res) => {
-  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-  if (newPassword.length < 8) {
-    res.status(400).json({ error: 'Choisissez un mot de passe d’au moins 8 caractères.' });
+  const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+  if (newPassword.length < 4) {
+    res.status(400).json({ error: 'Choisissez un mot de passe d’au moins 4 caractères.' });
     return;
   }
   db.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND role = 'admin'`).run(
@@ -1014,14 +1087,14 @@ adminRouter.post('/demos', (req, res) => {
     );
   }
 
-  // Also update order staging_url automatically so client sees it in /espace-client
+  // Also update order staging_url & unlock client vote 👍/👎 automatically!
   const publicDemoPath = finalDomainUrl || `/demo/${slug}`;
   if (orderId) {
-    db.prepare(`UPDATE orders SET staging_url = ?, updated_at = ? WHERE id = ?`).run(
-      publicDemoPath,
-      now.toISOString(),
-      orderId
-    );
+    db.prepare(
+      `UPDATE orders
+       SET staging_url = ?, test_vote = 'none', order_status = 'qa_testing', progress_percent = 50, updated_at = ?
+       WHERE id = ?`
+    ).run(publicDemoPath, now.toISOString(), orderId);
   }
 
   if (userId) {

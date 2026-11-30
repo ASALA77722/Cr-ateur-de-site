@@ -13,6 +13,8 @@ import {
   Lock,
   MessageSquare,
   RefreshCw,
+  Send,
+  Share2,
   ShieldCheck,
   Sparkles,
   Star,
@@ -39,12 +41,16 @@ const DOMAIN_OPTIONS: {
 export const ProjectTrackingPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
   const [searchParams] = useSearchParams();
-  const { catalog, refreshCatalog, showToast } = usePlatform();
+  const { user, catalog, refreshCatalog, showToast } = usePlatform();
 
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [order, setOrder] = useState<OrderRecord | null>(null);
   const [existingReview, setExistingReview] = useState<ClientReview | null>(null);
+
+  // Client extra note while waiting
+  const [extraNote, setExtraNote] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
 
   // Vote 👍 / 👎 state
   const [selectedVote, setSelectedVote] = useState<'up' | 'down' | null>(null);
@@ -93,9 +99,20 @@ export const ProjectTrackingPage: React.FC = () => {
             .replace(/-+/g, '-')
             .replace(/^-|-$/g, '');
           setDomainName(cfg.company.domainName || fallbackRoot);
-          setDomainExt(
-            (cfg.company.domainExtension as '.fr' | '.com' | '.net' | '.org' | '.own') || '.fr'
-          );
+          const feats = cfg.features || [];
+          const detectedExt: '.fr' | '.com' | '.net' | '.org' | '.own' = feats.includes(
+            'domain-com'
+          )
+            ? '.com'
+            : feats.includes('domain-net')
+            ? cfg.company.domainExtension === '.org'
+              ? '.org'
+              : '.net'
+            : cfg.company.domainStatus === 'already_have' || cfg.company.domainExtension === '.own'
+            ? '.own'
+            : '.fr';
+          setDomainExt(detectedExt);
+          setExtraNote(res.order.deliveryNotes || '');
           setAuthorName(
             res.existingReview?.authorName ||
               res.order.userName ||
@@ -134,6 +151,56 @@ export const ProjectTrackingPage: React.FC = () => {
     }
     fetchTracking(false);
   }, [token, fetchTracking]);
+
+  // Ensure top of card is never clipped after iOS Safari keyboard dismissal
+  useEffect(() => {
+    if (!loading) {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
+  }, [loading]);
+
+  const handleSaveNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setSavingNote(true);
+    try {
+      const res = await apiRequest<{ order: OrderRecord }>(
+        `/api/suivi/${encodeURIComponent(token)}/note`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ note: extraNote }),
+        }
+      );
+      setOrder(res.order);
+      showToast('Précision enregistrée et transmise à notre équipe !', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur lors de l’envoi.', 'error');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const handleShareOrCopyLink = async () => {
+    const url = window.location.href;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Suivi de mon site — ${order?.projectName || 'Atelier Vecteur'}`,
+          text: 'Mon lien direct pour voir mon site de test, voter 👍/👎 et choisir mon domaine :',
+          url,
+        });
+        return;
+      } catch {
+        // user cancelled share sheet -> fallback copy
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Lien de suivi copié !', 'success');
+    } catch {
+      showToast('Gardez cette page en favori pour suivre votre site.', 'info');
+    }
+  };
 
   useEffect(() => {
     if (paymentParam === 'success') {
@@ -185,6 +252,13 @@ export const ProjectTrackingPage: React.FC = () => {
       );
 
       setOrder(res.order);
+      const nextExt = res.order.configSnapshot.company.domainExtension;
+      if (nextExt) {
+        setDomainExt(nextExt as '.fr' | '.com' | '.net' | '.org' | '.own');
+      }
+      if (res.order.configSnapshot.company.domainName) {
+        setDomainName(res.order.configSnapshot.company.domainName);
+      }
       if (res.review) {
         setExistingReview(res.review);
         setReviewComment(res.review.comment);
@@ -350,7 +424,25 @@ export const ProjectTrackingPage: React.FC = () => {
   const currentStep = hasLiveSite ? 4 : isPaid ? 4 : isApproved ? 3 : hasTestLink ? 2 : 1;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-12 sm:py-12 space-y-5">
+      {/* BANDEAU PATRON SI GREG TESTE LUI-MÊME SUR SON IPHONE */}
+      {user?.role === 'admin' && (
+        <div className="rounded-2xl bg-amber-500/15 border border-amber-400/45 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-amber-100">
+            <strong className="text-amber-300">👑 Vue Client ({order.reference}) :</strong> voici
+            exactement ce que voit votre client. Pour lui générer ou coller son site de test :
+          </div>
+          <Link
+            to="/admin"
+            className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Ouvrir mon Espace Patron</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
+
       {/* Header Card */}
       <div className="rounded-3xl bg-[#0C0F1A] border border-white/12 p-5 sm:p-7 space-y-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -358,38 +450,37 @@ export const ProjectTrackingPage: React.FC = () => {
             <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-tech uppercase tracking-wider text-indigo-300 bg-indigo-500/12 border border-indigo-400/25 px-2.5 py-1 rounded-full">
               Suivi direct • {order.reference}
             </span>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-2">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-2 break-words">
               {order.projectName}
             </h1>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard.writeText(window.location.href);
-              showToast('Lien de cette page copié ! Gardez-le précieusement.', 'success');
-            }}
-            className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs font-medium text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Copy className="w-3.5 h-3.5 text-indigo-300" />
-            <span>Copier mon lien de suivi</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleShareOrCopyLink}
+              className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs font-medium text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Share2 className="w-3.5 h-3.5 text-indigo-300" />
+              <span>Garder / Copier mon lien</span>
+            </button>
+          </div>
         </div>
 
-        {/* Simple 4-Step Visual Progress */}
+        {/* Simple 4-Step Visual Progress — Clean labels without duplicate numbers or ugly mobile truncation */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
           {[
-            { num: 1, label: '1. Demande reçue' },
-            { num: 2, label: '2. Site de test 👍/👎' },
-            { num: 3, label: '3. Achat & .fr / .com' },
-            { num: 4, label: '4. Vrai site livré' },
+            { num: 1, label: 'Demande reçue' },
+            { num: 2, label: 'Site de test 👍/👎' },
+            { num: 3, label: 'Domaine & Achat' },
+            { num: 4, label: 'Vrai site livré' },
           ].map((st) => {
             const done = currentStep > st.num || (st.num === 4 && hasLiveSite);
             const active = currentStep === st.num && !hasLiveSite;
             return (
               <div
                 key={st.num}
-                className={`px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+                className={`px-2.5 sm:px-3 py-2.5 rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center gap-2 ${
                   done
                     ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
                     : active
@@ -404,7 +495,7 @@ export const ProjectTrackingPage: React.FC = () => {
                     {st.num}
                   </span>
                 )}
-                <span className="truncate">{st.label}</span>
+                <span className="leading-tight">{st.label}</span>
               </div>
             );
           })}
@@ -457,39 +548,88 @@ export const ProjectTrackingPage: React.FC = () => {
       )}
 
       {/* =================================================================== */}
-      {/* ÉTAPE 1 : EN ATTENTE DU SITE DE TEST                                */}
+      {/* ÉTAPE 1 : DEMANDE ENREGISTRÉE -> EXPLICATION CLAIRE DE LA SUITE     */}
       {/* =================================================================== */}
       {!hasTestLink && !hasLiveSite && (
-        <div className="rounded-3xl bg-[#0C0F1A] border border-indigo-400/30 p-6 sm:p-8 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-indigo-300 font-semibold text-sm">
-              <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
-              <span>Votre site de test gratuit est en cours de création</span>
+        <div className="rounded-3xl bg-[#0C0F1A] border border-indigo-400/30 p-5 sm:p-8 space-y-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div>
+                <div className="text-emerald-300 font-bold text-sm sm:text-base">
+                  Demande bien reçue — Création de votre site de test lancée !
+                </div>
+                <div className="text-xs text-slate-400 mt-0.5">
+                  Cette page se met à jour automatiquement dès que votre aperçu est prêt.
+                </div>
+              </div>
             </div>
             <button
               type="button"
               onClick={() => fetchTracking(false)}
-              className="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 cursor-pointer"
+              className="p-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 cursor-pointer shrink-0"
               title="Actualiser"
             >
               <RefreshCw className="w-4 h-4" />
             </button>
           </div>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Votre demande a bien été transmise à notre studio. Nous créons d’abord un{' '}
-            <strong className="text-white">site de test gratuit</strong> pour que vous puissiez voir
-            le rendu réel sur votre téléphone ou ordinateur.
-          </p>
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/25 text-xs text-amber-100 leading-relaxed">
-            <strong>Comment ça marche :</strong> Dès que le lien du site de test apparaît ici, vous
-            mettez un <strong>pouce vers le haut 👍</strong> (si tout vous plaît) ou un{' '}
-            <strong>pouce vers le bas 👎</strong> avec un petit message.{' '}
-            <span className="underline">
-              Vous ne payez qu’après avoir validé le site de test
-            </span>{' '}
-            pour choisir votre vrai nom de domaine (<strong>.fr</strong>, <strong>.com</strong>…) et
-            recevoir le site officiel !
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1">
+              <div className="font-bold text-indigo-300">1. Préparation gratuite</div>
+              <p className="text-slate-300 leading-relaxed">
+                Notre studio crée votre <strong>site de test gratuit</strong> selon vos choix et
+                vous prévient par SMS / e-mail.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1">
+              <div className="font-bold text-emerald-300">2. Votre avis 👍 ou 👎</div>
+              <p className="text-slate-300 leading-relaxed">
+                Vous testez le site sur cette page et cliquez sur <strong>👍 C’est bon</strong> ou{' '}
+                <strong>👎 À modifier</strong> + votre avis.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1">
+              <div className="font-bold text-amber-300">3. Choix du .fr / .com</div>
+              <p className="text-slate-300 leading-relaxed">
+                Seulement après votre 👍, vous choisissez votre vrai nom (<strong>.fr</strong>,{' '}
+                <strong>.com</strong>…) et réglez pour recevoir le site officiel.
+              </p>
+            </div>
           </div>
+
+          {/* Permet au client d'ajouter une précision sans être bloqué */}
+          <form
+            onSubmit={handleSaveNote}
+            className="pt-3 border-t border-white/10 space-y-2.5"
+          >
+            <label className="block text-xs font-semibold text-slate-200">
+              Un détail à ajouter ou modifier pour notre équipe ? (optionnel)
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={extraNote}
+                onChange={(e) => setExtraNote(e.target.value)}
+                placeholder="Ex : N’oubliez pas d’indiquer que le devis est gratuit, horaires 9h-19h..."
+                className="flex-1 rounded-xl bg-[#080B14] border border-white/15 px-3.5 py-2.5 text-xs sm:text-sm text-white"
+              />
+              <button
+                type="submit"
+                disabled={savingNote}
+                className="px-4 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 text-xs font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                {savingNote ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5 text-indigo-300" />
+                )}
+                <span>Envoyer la précision</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
