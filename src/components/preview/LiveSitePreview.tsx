@@ -1,3 +1,4 @@
+import { FeatureLiveMiniDemo, SIGNATURE_FEATURES } from '../FeatureLiveMiniDemo';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
@@ -858,6 +859,21 @@ export const LiveSitePreview: React.FC<LiveSitePreviewProps> = ({
                       )}
                     </div>
                   </section>
+
+                  {SIGNATURE_FEATURES.some(hasFeature) && (
+                    <section className={`${sectionPadding} border-t`} style={{ borderColor: cardBorder }}>
+                      <h2 className="text-lg font-bold mb-2">Votre signature visuelle</h2>
+                      <p className="text-xs mb-4" style={{ color: mutedText }}>Simulation créative : le rendu final sera personnalisé pour votre projet.</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {SIGNATURE_FEATURES.filter(hasFeature).map((slug) => (
+                          <div key={slug}>
+                            <FeatureLiveMiniDemo slug={slug} />
+                            <div className="text-xs font-semibold mt-2">{slug === 'hero-video-hd' ? 'Vidéo d’accueil HD' : slug === '3d-interactive-cards' ? 'Cartes 3D interactives' : 'Décor immersif en profondeur'}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
 
                   {/* CONTEXTUAL MODULE DEPENDING ON SITE TYPE & ENABLED FEATURES */}
                   <section

@@ -338,6 +338,18 @@ export function initDatabase(): void {
     ).run(now);
   }
 
+  // Add new signature options without overwriting prices or settings changed by the owner.
+  if (!db.prepare(`SELECT key FROM app_migrations WHERE key = 'signature_visual_options_v1'`).get()) {
+    const insert = db.prepare(`INSERT OR IGNORE INTO features_catalog
+      (slug, name, category, description, price, included_in_base, enabled, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const f of DEFAULT_FEATURES_CATALOG.filter((item) =>
+      ['hero-video-hd', '3d-interactive-cards', 'parallax-immersive'].includes(item.slug))) {
+      insert.run(f.slug, f.name, f.category, f.description, f.price, f.includedInBase ? 1 : 0, f.enabled ? 1 : 0, f.sortOrder);
+    }
+    db.prepare(`INSERT INTO app_migrations (key, applied_at) VALUES ('signature_visual_options_v1', ?)`).run(now);
+  }
+
   // Migration v4: Add .fr (12€) and .com (18€) domain options + update domain-setup label
   const migV4 = db
     .prepare(`SELECT key FROM app_migrations WHERE key = 'domains_v4_fr_com_demo'`)
