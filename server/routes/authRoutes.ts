@@ -8,7 +8,7 @@ import {
   setSessionCookie,
   verifyPassword,
 } from '../auth';
-import { db, getSiteSettings, isAdminInitialized, logUserActivity } from '../db/database';
+import { db, isAdminInitialized, logUserActivity } from '../db/database';
 import type { UserProfile } from '../../shared/types';
 
 export const authRouter = Router();
@@ -27,6 +27,26 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+// Limit guessing attempts per client, including both login endpoints.
+const loginAttempts = new Map<string, { count: number; until: number }>();
+function limitLogin(req: import('express').Request, res: import('express').Response, next: import('express').NextFunction): void {
+  const now = Date.now();
+  for (const [key, entry] of loginAttempts) if (entry.until <= now) loginAttempts.delete(key);
+  const ip = req.ip || 'unknown';
+  const entry = loginAttempts.get(ip) || { count: 0, until: now + 15 * 60 * 1000 };
+  if (entry.count >= 10) {
+    res.status(429).json({ error: 'Trop de tentatives. Réessayez dans 15 minutes.' });
+    return;
+  }
+  if (loginAttempts.size >= 10000 && !loginAttempts.has(ip)) {
+    res.status(429).json({ error: 'Réessayez plus tard.' });
+    return;
+  }
+  entry.count++;
+  loginAttempts.set(ip, entry);
+  next();
+}
+
 authRouter.get('/me', (req, res) => {
   res.json({
     user: req.user || null,
@@ -41,6 +61,10 @@ authRouter.post('/register', (req, res) => {
   const companyName = typeof req.body?.companyName === 'string' ? req.body.companyName.trim() : '';
   const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
 
+  if (email === OWNER_ADMIN_EMAIL) {
+    res.status(403).json({ error: 'Adresse réservée au propriétaire.' });
+    return;
+  }
   if (!isValidEmail(email)) {
     res.status(400).json({ error: 'Veuillez renseigner une adresse e-mail valide.' });
     return;
@@ -104,256 +128,33 @@ authRouter.post('/register', (req, res) => {
   res.status(201).json({ user });
 });
 
-authRouter.post('/setup-admin', (req, res) => {
-  if (isAdminInitialized()) {
-    res.status(403).json({
-      error: 'Un compte administrateur est déjà configuré sur cette plateforme. Veuillez vous connecter.',
-    });
-    return;
-  }
-
-  const email = normalizeEmail(req.body?.email);
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
-
-  if (!isValidEmail(email)) {
-    res.status(400).json({ error: 'Adresse e-mail administrateur invalide.' });
-    return;
-  }
-  if (email !== OWNER_ADMIN_EMAIL) {
-    res.status(403).json({
-      error: `Accès verrouillé : seule l’adresse propriétaire officielle (${OWNER_ADMIN_EMAIL}) est autorisée à activer l’administration.`,
-    });
-    return;
-  }
-  if (password.length < 8) {
-    res.status(400).json({ error: 'Le mot de passe administrateur doit comporter au moins 8 caractères.' });
-    return;
-  }
-  if (fullName.length < 2) {
-    res.status(400).json({ error: 'Veuillez renseigner le nom de l’administrateur.' });
-    return;
-  }
-
-  const existing = db.prepare(`SELECT id FROM users WHERE email = ?`).get(email) as { id: number } | undefined;
-  const now = new Date().toISOString();
-  const passwordHash = hashPassword(password);
-
-  let userId: number;
-  if (existing) {
-    db.prepare(
-      `UPDATE users SET password_hash = ?, full_name = ?, role = 'admin' WHERE id = ?`
-    ).run(passwordHash, fullName, existing.id);
-    userId = existing.id;
-  } else {
-    const result = db
-      .prepare(
-        `INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
-         VALUES (?, ?, ?, 'Direction Plateforme', '', 'admin', ?)`
-      )
-      .run(email, passwordHash, fullName, now);
-    userId = Number(result.lastInsertRowid);
-  }
-
-  const { token } = createSession(userId);
-  setSessionCookie(res, token);
-
-  const rawStripeKey =
-    typeof req.body?.stripeSecretKey === 'string'
-      ? req.body.stripeSecretKey.replace(/\\/g, '').trim()
-      : '';
-  if (
-    rawStripeKey &&
-    (rawStripeKey.startsWith('sk_live_') ||
-      rawStripeKey.startsWith('rk_live_') ||
-      rawStripeKey.startsWith('sk_test_') ||
-      rawStripeKey.startsWith('rk_test_'))
-  ) {
-    const currentSettings = getSiteSettings();
-    const nextSettings = {
-      ...currentSettings,
-      stripeSecretKey: rawStripeKey,
-    };
-    db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
-      JSON.stringify(nextSettings),
-      now
-    );
-  }
-
-  logUserActivity(userId, 'admin_initialized', 'Initialisation de l’espace administrateur', email);
-
-  const user: UserProfile = {
-    id: userId,
-    email,
-    fullName,
-    companyName: 'Direction Plateforme',
-    phone: '',
-    role: 'admin',
-    createdAt: now,
-  };
-
-  res.status(201).json({ user, adminInitialized: true });
+// Bootstrap is never exposed publicly: knowing the owner's email is not proof of ownership.
+authRouter.post('/setup-admin', (_req, res) => {
+  res.status(403).json({ error: 'Configurez ADMIN_PASSWORD dans les variables privées Render.' });
 });
 
-const OWNER_STRIPE_MERCHANT_ID = '51UhFTzJyg7KOu8Sz';
-
-async function verifyOwnerStripeKey(candidateKey: string): Promise<boolean> {
-  const clean = (candidateKey || '').replace(/\\/g, '').trim();
-  if (
-    !clean.startsWith(`rk_live_${OWNER_STRIPE_MERCHANT_ID}`) &&
-    !clean.startsWith(`sk_live_${OWNER_STRIPE_MERCHANT_ID}`)
-  ) {
-    return false;
-  }
-
-  // Check if already saved locally (allows offline sandbox verification too)
-  const saved = (getSiteSettings().stripeSecretKey || '').replace(/\\/g, '').trim();
-  if (saved && saved.length > 30 && clean === saved) {
-    return true;
-  }
-
-  // Verify live against Stripe API
-  try {
-    const resp = await fetch('https://api.stripe.com/v1/checkout/sessions?limit=1', {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${clean}` },
-    });
-    return resp.ok;
-  } catch {
-    return false;
-  }
-}
-
-authRouter.post('/patron-access', async (req, res) => {
-  const rawSecret =
-    typeof req.body?.secret === 'string' ? req.body.secret.replace(/\\/g, '').trim() : '';
-  const personalPassword =
-    typeof req.body?.personalPassword === 'string' ? req.body.personalPassword.trim() : '';
-
-  if (!rawSecret) {
-    res.status(400).json({
-      error: 'Collez votre clé Stripe (rk_live_...) ou tapez votre mot de passe.',
-    });
+authRouter.post('/patron-access', limitLogin, (req, res) => {
+  const password = typeof req.body?.secret === 'string' ? req.body.secret : '';
+  const configuredPassword = process.env.ADMIN_PASSWORD || '';
+  if (configuredPassword.length < 12) {
+    res.status(503).json({ error: 'Accès non configuré : définissez ADMIN_PASSWORD dans Render (12 caractères minimum).' });
     return;
   }
-
-  const now = new Date().toISOString();
-  const isStripeKey = rawSecret.startsWith('rk_live_') || rawSecret.startsWith('sk_live_');
-
-  if (isStripeKey) {
-    const validStripe = await verifyOwnerStripeKey(rawSecret);
-    if (!validStripe) {
-      res.status(401).json({
-        error: 'Clé Stripe non reconnue. Vérifiez que vous avez bien copié votre clé rk_live_...',
-      });
-      return;
-    }
-
-    // Save Stripe key automatically in site_settings
-    const currentSettings = getSiteSettings();
-    db.prepare(`UPDATE site_settings SET data_json = ?, updated_at = ? WHERE id = 1`).run(
-      JSON.stringify({ ...currentSettings, stripeSecretKey: rawSecret }),
-      now
-    );
-
-    // Ensure owner admin account exists & optionally store chosen easy password
-    const existingAdmin = db
-      .prepare(`SELECT id, password_hash FROM users WHERE email = ?`)
-      .get(OWNER_ADMIN_EMAIL) as { id: number; password_hash: string } | undefined;
-
-    const passToStore = personalPassword.length >= 4 ? personalPassword : rawSecret;
-    let adminUserId: number;
-
-    if (existingAdmin) {
-      if (personalPassword.length >= 4) {
-        db.prepare(`UPDATE users SET password_hash = ?, role = 'admin' WHERE id = ?`).run(
-          hashPassword(personalPassword),
-          existingAdmin.id
-        );
-      } else {
-        db.prepare(`UPDATE users SET role = 'admin' WHERE id = ?`).run(existingAdmin.id);
-      }
-      adminUserId = existingAdmin.id;
-    } else {
-      const ins = db
-        .prepare(
-          `INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
-           VALUES (?, ?, 'Greg', 'Atelier Vecteur', '', 'admin', ?)`
-        )
-        .run(OWNER_ADMIN_EMAIL, hashPassword(passToStore), now);
-      adminUserId = Number(ins.lastInsertRowid);
-    }
-
-    const { token } = createSession(adminUserId);
-    setSessionCookie(res, token);
-
-    const user: UserProfile = {
-      id: adminUserId,
-      email: OWNER_ADMIN_EMAIL,
-      fullName: 'Greg',
-      companyName: 'Atelier Vecteur',
-      phone: '',
-      role: 'admin',
-      createdAt: now,
-    };
-
-    res.json({ user, adminInitialized: true, stripeActivated: true });
-    return;
-  }
-
-  // Otherwise check existing admin password
-  const adminRow = db
-    .prepare(
-      `SELECT id, email, password_hash, full_name, company_name, phone, role, created_at
-       FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1`
-    )
-    .get() as
-    | {
-        id: number;
-        email: string;
-        password_hash: string;
-        full_name: string;
-        company_name: string;
-        phone: string;
-        role: 'admin';
-        created_at: string;
-      }
+  const row = db.prepare(`SELECT id, email, password_hash, full_name, company_name, phone, role, created_at
+    FROM users WHERE email = ? AND role = 'admin'`).get(OWNER_ADMIN_EMAIL) as
+    | { id: number; email: string; password_hash: string; full_name: string; company_name: string; phone: string; role: 'admin'; created_at: string }
     | undefined;
-
-  if (!adminRow) {
-    res.status(401).json({
-      error:
-        'Pour la 1ère ouverture, collez votre clé Stripe (rk_live_...) dans la première case : cela crée votre accès Patron et active les paiements d’un seul coup !',
-    });
+  if (!row || !password || !verifyPassword(password, row.password_hash)) {
+    res.status(401).json({ error: 'Mot de passe incorrect.' });
     return;
   }
-
-  if (!verifyPassword(rawSecret, adminRow.password_hash)) {
-    res.status(401).json({
-      error:
-        'Mot de passe incorrect. Astuce : vous pouvez aussi coller directement votre clé Stripe (rk_live_...) pour entrer et choisir un nouveau mot de passe !',
-    });
-    return;
-  }
-
-  const { token } = createSession(adminRow.id);
+  const { token } = createSession(row.id);
   setSessionCookie(res, token);
-
-  res.json({
-    user: {
-      id: adminRow.id,
-      email: adminRow.email,
-      fullName: adminRow.full_name,
-      companyName: adminRow.company_name,
-      phone: adminRow.phone,
-      role: 'admin',
-      createdAt: adminRow.created_at,
-    },
-    adminInitialized: true,
-  });
+  res.json({ user: { id: row.id, email: row.email, fullName: row.full_name, companyName: row.company_name,
+    phone: row.phone, role: 'admin', createdAt: row.created_at }, adminInitialized: true });
 });
 
-authRouter.post('/login', (req, res) => {
+authRouter.post('/login', limitLogin, (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
@@ -380,7 +181,7 @@ authRouter.post('/login', (req, res) => {
       }
     | undefined;
 
-  if (!row || !verifyPassword(password, row.password_hash)) {
+  if (!row || (row.role === 'admin' && (row.email !== OWNER_ADMIN_EMAIL || (process.env.ADMIN_PASSWORD || '').length < 12)) || !verifyPassword(password, row.password_hash)) {
     res.status(401).json({ error: 'Identifiants incorrects. Vérifiez votre e-mail et votre mot de passe.' });
     return;
   }
@@ -420,6 +221,10 @@ authRouter.put('/profile', requireAuth, (req, res) => {
     return;
   }
 
+  if (newPassword && user.role === 'admin') {
+    res.status(403).json({ error: 'Modifiez ADMIN_PASSWORD directement dans Render.' });
+    return;
+  }
   if (newPassword) {
     if (newPassword.length < 8) {
       res.status(400).json({ error: 'Le nouveau mot de passe doit contenir au moins 8 caractères.' });

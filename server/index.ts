@@ -3,8 +3,8 @@ import http from 'node:http';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { attachUser, hashPassword } from './auth';
-import { db, initDatabase, isAdminInitialized, logUserActivity } from './db/database';
+import { attachUser, hashPassword, verifyPassword } from './auth';
+import { db, initDatabase, logUserActivity } from './db/database';
 import { adminRouter } from './routes/adminRoutes';
 import { authRouter } from './routes/authRoutes';
 import { clientRouter } from './routes/clientRoutes';
@@ -14,16 +14,26 @@ import { verifyStripeWebhookSignature } from './services/stripeService';
 async function bootstrap() {
   initDatabase();
 
-  // Optional environment-driven initial admin setup
-  if (!isAdminInitialized() && process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
-    const email = process.env.ADMIN_EMAIL.trim().toLowerCase();
-    const pass = process.env.ADMIN_PASSWORD;
-    if (email && pass.length >= 8) {
-      db.prepare(
-        `INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
-         VALUES (?, ?, 'Administrateur Principal', 'Direction Plateforme', '', 'admin', ?)`
-      ).run(email, hashPassword(pass), new Date().toISOString());
+  // Render environment is the only authority for the owner password; it survives disk resets.
+  const ownerEmail = (process.env.ADMIN_EMAIL || 'greg.0110@icloud.com').trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD || '';
+  if (adminPassword.length >= 12) {
+    const owner = db.prepare(`SELECT id, password_hash FROM users WHERE email = ?`).get(ownerEmail) as
+      | { id: number; password_hash: string } | undefined;
+    if (owner) {
+      if (!verifyPassword(adminPassword, owner.password_hash)) {
+        db.prepare(`UPDATE users SET password_hash = ?, role = 'admin' WHERE id = ?`).run(hashPassword(adminPassword), owner.id);
+        db.prepare(`DELETE FROM sessions WHERE user_id = ?`).run(owner.id);
+      } else {
+        db.prepare(`UPDATE users SET role = 'admin' WHERE id = ?`).run(owner.id);
+      }
+    } else {
+      db.prepare(`INSERT INTO users (email, password_hash, full_name, company_name, phone, role, created_at)
+        VALUES (?, ?, 'Administrateur Principal', 'Direction Plateforme', '', 'admin', ?)`).run(ownerEmail, hashPassword(adminPassword), new Date().toISOString());
     }
+  } else {
+    // A missing/weak environment password must not leave old privileged sessions usable.
+    db.prepare(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role = 'admin')`).run();
   }
 
   const app = express();
