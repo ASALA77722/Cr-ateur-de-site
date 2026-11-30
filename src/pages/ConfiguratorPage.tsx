@@ -1028,6 +1028,11 @@ export const ConfiguratorPage: React.FC = () => {
         'success'
       );
       if (res.trackingUrl) {
+        try {
+          localStorage.setItem('av_active_suivi', res.trackingUrl);
+        } catch {
+          // ignore
+        }
         navigate(res.trackingUrl);
         return;
       }

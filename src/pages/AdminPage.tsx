@@ -151,6 +151,9 @@ export const AdminPage: React.FC = () => {
   } | null>(null);
   const [inspectMode, setInspectMode] = useState<'brief' | 'preview'>('brief');
   const [setupStripeKey, setSetupStripeKey] = useState('');
+  const [patronSecret, setPatronSecret] = useState('');
+  const [patronChosenPass, setPatronChosenPass] = useState('');
+  const [showExtraTabs, setShowExtraTabs] = useState(false);
 
   const copyBriefToClipboard = useCallback(
     async (data: SiteConfigurationData, meta: BriefMetadata = {}) => {
@@ -204,60 +207,30 @@ export const AdminPage: React.FC = () => {
     }
   }, [user, loadAdminOverview]);
 
-  useEffect(() => {
-    if (!catalog.adminInitialized && !authPassword) {
-      setAuthPassword(generateStrongLocalPassword());
-      setAuthEmail(OWNER_EMAIL_DEFAULT);
-    }
-  }, [catalog.adminInitialized, authPassword]);
-
-  const handleFirstRunSetup = async (e: React.FormEvent) => {
+  const handlePatronAccess = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthSubmitting(true);
     try {
-      try {
-        await navigator.clipboard.writeText(authPassword);
-      } catch {
-        // clipboard optional
-      }
-      const res = await apiRequest<{ user: UserProfile }>('/api/auth/setup-admin', {
-        method: 'POST',
-        body: JSON.stringify({
-          fullName: setupName,
-          email: authEmail,
-          password: authPassword,
-          stripeSecretKey: setupStripeKey.replace(/\\/g, '').trim(),
-        }),
-      });
+      const res = await apiRequest<{ user: UserProfile; stripeActivated?: boolean }>(
+        '/api/auth/patron-access',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            secret: patronSecret.replace(/\\/g, '').trim(),
+            personalPassword: patronChosenPass.trim(),
+          }),
+        }
+      );
       setUser(res.user);
       await refreshCatalog();
       showToast(
-        'Accès administrateur activé et verrouillé pour greg.0110@icloud.com (mot de passe copié) !',
+        res.stripeActivated
+          ? 'Bienvenue Greg ! Espace Patron ouvert (connecté 1 an) & paiements Stripe activés !'
+          : 'Bienvenue dans votre Espace Patron !',
         'success'
       );
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Erreur initialisation.', 'error');
-    } finally {
-      setAuthSubmitting(false);
-    }
-  };
-
-  const handleAdminLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthSubmitting(true);
-    try {
-      const res = await apiRequest<{ user: UserProfile }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email: authEmail, password: authPassword }),
-      });
-      setUser(res.user);
-      if (res.user.role !== 'admin') {
-        showToast('Ce compte ne dispose pas des droits administrateur.', 'error');
-      } else {
-        showToast('Connecté à l’administration.', 'success');
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Identifiants invalides.', 'error');
+      showToast(err instanceof Error ? err.message : 'Accès refusé.', 'error');
     } finally {
       setAuthSubmitting(false);
     }
@@ -471,174 +444,65 @@ export const AdminPage: React.FC = () => {
     );
   }
 
-  // 1. FIRST-RUN SECURE ADMIN INITIALIZATION SCREEN (LOCKED TO OWNER EMAIL)
-  if (!catalog.adminInitialized) {
-    return (
-      <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-14 bg-architectural-grid">
-        <div className="max-w-lg w-full rounded-3xl bg-[#0C0F1A] border border-amber-400/30 p-7 sm:p-9 shadow-2xl space-y-6">
-          <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-mono-tech uppercase text-amber-300 bg-amber-500/10 border border-amber-400/25 px-3 py-1 rounded-full">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Accès réservé propriétaire • {OWNER_EMAIL_DEFAULT}
-            </span>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white pt-1">
-              Activer votre espace Administrateur
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Cette instance est verrouillée exclusivement sur votre adresse{' '}
-              <strong className="text-white">{OWNER_EMAIL_DEFAULT}</strong>. Nous avons pré-généré
-              un mot de passe robuste directement dans votre navigateur : copiez-le en un clic (ou
-              saisissez le vôtre), puis activez votre tableau de bord.
-            </p>
-          </div>
-
-          <form onSubmit={handleFirstRunSetup} className="space-y-4">
-            <div>
-              <label className="block text-xs text-slate-300 mb-1">Nom de l’administrateur *</label>
-              <input
-                type="text"
-                required
-                value={setupName}
-                onChange={(e) => setSetupName(e.target.value)}
-                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-300 mb-1">
-                Adresse e-mail propriétaire (verrouillée) *
-              </label>
-              <input
-                type="email"
-                required
-                readOnly
-                value={authEmail}
-                className="w-full rounded-xl bg-white/[0.04] border border-white/15 px-3.5 py-2.5 text-sm text-indigo-200 font-mono-tech"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-xs text-slate-300">
-                  Mot de passe choisi automatiquement (modifiable) *
-                </label>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowSetupPassword((v) => !v)}
-                    className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
-                  >
-                    {showSetupPassword ? 'Masquer' : 'Afficher'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAuthPassword(generateStrongLocalPassword())}
-                    className="text-[11px] text-indigo-300 hover:text-white cursor-pointer"
-                  >
-                    Régénérer
-                  </button>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type={showSetupPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  placeholder="Choisissez un mot de passe robuste"
-                  className="flex-1 rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white font-mono-tech"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(authPassword);
-                    showToast('Mot de passe copié dans votre presse-papiers !', 'success');
-                  }}
-                  className="px-3.5 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <Copy className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Copier</span>
-                </button>
-              </div>
-              <p className="text-[11px] text-amber-200/80 mt-1.5">
-                Conservez ce mot de passe dans Trousseau iCloud / Notes : il est copié
-                automatiquement lorsque vous cliquez sur le bouton d’activation ci-dessous.
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-400/30 space-y-2">
-              <label className="block text-xs font-semibold text-indigo-200">
-                Clé secrète Stripe (optionnel — collez votre clé `rk_live_...` ici pour tout activer d’un coup)
-              </label>
-              <input
-                type="password"
-                value={setupStripeKey}
-                onChange={(e) => setSetupStripeKey(e.target.value.replace(/\\/g, '').trim())}
-                placeholder="Collez rk_live_... ou sk_live_..."
-                className="w-full rounded-xl bg-[#080A12] border border-indigo-400/35 px-3.5 py-2.5 text-sm text-white font-mono-tech"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={authSubmitting}
-              className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Tout activer en 1 clic (Admin + Paiement Carte)</span>
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
-  // 2. ACCESS GUARD WHEN NOT LOGGED IN AS ADMIN
+  // UNIFIED 1-BOX PATRON LOGIN (NO EMAIL / NO RANDOM PASSWORD FRICTION)
   if (!user || user.role !== 'admin') {
+    const firstTime = !catalog.adminInitialized;
     return (
-      <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-14 bg-architectural-grid">
-        <div className="max-w-md w-full rounded-3xl bg-[#0C0F1A] border border-white/12 p-7 sm:p-9 shadow-2xl space-y-6">
-          <div className="space-y-2 text-center">
-            <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center mx-auto text-amber-300">
-              {user ? <ShieldAlert className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+      <div className="min-h-[calc(100dvh-72px)] flex items-center justify-center px-4 py-12 bg-architectural-grid">
+        <div className="max-w-md w-full rounded-3xl bg-[#0C0F1A] border border-emerald-400/35 p-6 sm:p-8 shadow-2xl space-y-5">
+          <div className="space-y-1.5 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center mx-auto text-emerald-300">
+              <ShieldCheck className="w-6 h-6" />
             </div>
-            <h1 className="font-display text-2xl font-bold text-white">
-              Administration privée
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+              Mon Espace Patron
             </h1>
-            <p className="text-xs sm:text-sm text-slate-400">
-              {user
-                ? `Vous êtes connecté avec le compte client ${user.email}. Connectez-vous avec votre compte administrateur.`
-                : 'Authentifiez-vous avec vos identifiants administrateur.'}
+            <p className="text-xs sm:text-sm text-slate-300">
+              {firstTime
+                ? 'Collez votre clé Stripe une seule fois et choisissez un mot de passe simple : votre iPhone restera connecté pendant 1 an !'
+                : 'Tapez votre mot de passe choisi (ou collez votre clé Stripe rk_live_... si vous l’avez oublié).'}
             </p>
           </div>
 
-          <form onSubmit={handleAdminLogin} className="space-y-4">
+          <form onSubmit={handlePatronAccess} className="space-y-4">
             <div>
-              <label className="block text-xs text-slate-300 mb-1">E-mail administrateur</label>
-              <input
-                type="email"
-                required
-                value={authEmail}
-                onChange={(e) => setAuthEmail(e.target.value)}
-                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-300 mb-1">Mot de passe</label>
+              <label className="block text-xs font-bold text-white mb-1.5">
+                {firstTime
+                  ? '1. Collez votre clé Stripe (rk_live_...)'
+                  : 'Votre mot de passe (ou clé Stripe rk_live_...)'}
+              </label>
               <input
                 type="password"
                 required
-                value={authPassword}
-                onChange={(e) => setAuthPassword(e.target.value)}
-                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+                value={patronSecret}
+                onChange={(e) => setPatronSecret(e.target.value)}
+                placeholder={firstTime ? 'Collez rk_live_...' : 'Votre mot de passe...'}
+                className="w-full rounded-xl bg-[#080A12] border border-white/20 px-4 py-3 text-sm text-white"
               />
             </div>
+
+            {firstTime && (
+              <div>
+                <label className="block text-xs font-bold text-white mb-1.5">
+                  2. Choisissez un mot de passe facile pour vous (ex : greg2026)
+                </label>
+                <input
+                  type="text"
+                  value={patronChosenPass}
+                  onChange={(e) => setPatronChosenPass(e.target.value)}
+                  placeholder="Ex : greg2026"
+                  className="w-full rounded-xl bg-[#080A12] border border-emerald-400/35 px-4 py-3 text-sm text-white"
+                />
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={authSubmitting}
-              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-base flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-500/20"
             >
-              {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>Accéder au tableau de bord</span>
+              {authSubmitting && <Loader2 className="w-5 h-5 animate-spin" />}
+              <span>Ouvrir mon Espace Patron</span>
             </button>
           </form>
         </div>
@@ -653,24 +517,40 @@ export const AdminPage: React.FC = () => {
   return (
     <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-mono-tech uppercase tracking-wider text-amber-300">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Back-office Administrateur
-          </span>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white mt-1">
-            Pilotage commercial & Paramétrage de la plateforme
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+            Mes Demandes Clients ({overview?.orders.length ?? 0})
           </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Tout se gère ici en 3 clics : Copier le brief → Coller le site de test → Coller le vrai
+            .fr / .com après paiement.
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadAdminOverview}
-          className="px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-medium text-slate-200 self-start sm:self-auto cursor-pointer"
-        >
-          Actualiser les données
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={loadAdminOverview}
+            className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-white cursor-pointer"
+          >
+            Actualiser
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowExtraTabs((v) => {
+                const next = !v;
+                if (!next) setTab('orders');
+                return next;
+              });
+            }}
+            className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-xs font-medium text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Settings className="w-3.5 h-3.5 text-indigo-400" />
+            <span>{showExtraTabs ? 'Revenir aux demandes' : 'Réglages (Prix, Avis, Stripe)'}</span>
+          </button>
+        </div>
       </div>
 
       {/* 1-Click Top Banner if Stripe Live is not yet saved */}
@@ -706,51 +586,48 @@ export const AdminPage: React.FC = () => {
         </form>
       )}
 
-      {/* Admin Navigation Tabs — Demandes & Sites first! */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        {(
-          [
-            {
-              id: 'orders',
-              label: `Demandes & Sites (${overview?.orders.length ?? 0})`,
-              icon: FolderKanban,
-            },
-            { id: 'dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
-            { id: 'cms', label: 'Stripe, Mot de passe & Avis', icon: Settings },
-            { id: 'pricing', label: 'Tarifs', icon: CreditCard },
-            { id: 'features', label: 'Options', icon: Sliders },
-            { id: 'designs', label: 'Designs', icon: LayoutTemplate },
-            {
-              id: 'clients',
-              label: `Clients (${overview?.clients.length ?? 0})`,
-              icon: Users,
-            },
-            {
-              id: 'quotes',
-              label: `Anciens devis (${overview?.quotes.length ?? 0})`,
-              icon: FileText,
-            },
-          ] as { id: AdminTab; label: string; icon: React.ElementType }[]
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap flex items-center gap-2 transition-all cursor-pointer ${
-                active
-                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
-                  : 'bg-[#0C0F1A] text-slate-400 border border-white/10 hover:text-white'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Admin Navigation Tabs — Hidden unless owner clicks Réglages so the main screen stays ultra clean! */}
+      {showExtraTabs && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {(
+            [
+              {
+                id: 'orders',
+                label: `Demandes & Sites (${overview?.orders.length ?? 0})`,
+                icon: FolderKanban,
+              },
+              { id: 'cms', label: 'Stripe, Mot de passe & Avis', icon: Settings },
+              { id: 'pricing', label: 'Tarifs', icon: CreditCard },
+              { id: 'features', label: 'Options', icon: Sliders },
+              { id: 'designs', label: 'Designs', icon: LayoutTemplate },
+              { id: 'dashboard', label: 'Statistiques', icon: LayoutDashboard },
+              {
+                id: 'clients',
+                label: `Clients (${overview?.clients.length ?? 0})`,
+                icon: Users,
+              },
+            ] as { id: AdminTab; label: string; icon: React.ElementType }[]
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap flex items-center gap-2 transition-all cursor-pointer ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
+                    : 'bg-[#0C0F1A] text-slate-400 border border-white/10 hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {loadingData && !overview ? (
         <div className="py-16 flex justify-center">
@@ -2872,6 +2749,37 @@ const OrderAdminCard: React.FC<{
       : `www.${domainRoot}${ext}`
     : `Non encore choisi (${ext})`;
 
+  const rawPhone = (order.userPhone || order.configSnapshot.company.phone || '').replace(
+    /[^\d+]/g,
+    ''
+  );
+  const intlPhoneForWhatsapp = rawPhone.startsWith('0')
+    ? `33${rawPhone.slice(1)}`
+    : rawPhone.replace(/^\+/, '');
+
+  const testReadyMessage = `Bonjour ${order.userName || ''}, votre site de test pour ${order.projectName} est prêt ! Cliquez ici pour le voir et mettre un 👍 ou un 👎 : ${clientTrackingFullUrl}`;
+  const liveReadyMessage = `Bonjour ${order.userName || ''}, félicitations ! Votre vrai site officiel est en ligne ici : ${order.liveUrl || clientTrackingFullUrl}`;
+
+  const testSmsHref = rawPhone
+    ? `sms:${rawPhone}?&body=${encodeURIComponent(testReadyMessage)}`
+    : `sms:?&body=${encodeURIComponent(testReadyMessage)}`;
+  const testWhatsappHref = intlPhoneForWhatsapp
+    ? `https://wa.me/${intlPhoneForWhatsapp}?text=${encodeURIComponent(testReadyMessage)}`
+    : `https://wa.me/?text=${encodeURIComponent(testReadyMessage)}`;
+  const testMailHref = `mailto:${order.userEmail || ''}?subject=${encodeURIComponent(
+    `Votre site de test est prêt — ${order.projectName}`
+  )}&body=${encodeURIComponent(testReadyMessage)}`;
+
+  const liveSmsHref = rawPhone
+    ? `sms:${rawPhone}?&body=${encodeURIComponent(liveReadyMessage)}`
+    : `sms:?&body=${encodeURIComponent(liveReadyMessage)}`;
+  const liveWhatsappHref = intlPhoneForWhatsapp
+    ? `https://wa.me/${intlPhoneForWhatsapp}?text=${encodeURIComponent(liveReadyMessage)}`
+    : `https://wa.me/?text=${encodeURIComponent(liveReadyMessage)}`;
+  const liveMailHref = `mailto:${order.userEmail || ''}?subject=${encodeURIComponent(
+    `Votre site officiel est en ligne — ${order.projectName}`
+  )}&body=${encodeURIComponent(liveReadyMessage)}`;
+
   const handleSendTestLink = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!stagingUrl.trim()) {
@@ -3051,9 +2959,41 @@ const OrderAdminCard: React.FC<{
             className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
           >
             {sendingTest ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            <span>{order.stagingUrl ? 'Mettre à jour & Renvoyer' : 'Envoyer le site de test'}</span>
+            <span>{order.stagingUrl ? 'Enregistrer le nouveau lien' : 'Enregistrer le site de test'}</span>
           </button>
         </div>
+
+        {/* 1-CLICK IPHONE SMS / WHATSAPP / MAIL BUTTONS ONCE TEST LINK IS SAVED */}
+        {order.stagingUrl && clientTrackingFullUrl && (
+          <div className="pt-2 space-y-2 border-t border-white/10">
+            <p className="text-[11px] text-emerald-200">
+              ✅ <strong>Déjà visible sur le site du client !</strong> Et pour le prévenir en 1 clic
+              avec son numéro / e-mail déjà rempli :
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <a
+                href={testSmsHref}
+                className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>📱 Lui envoyer par SMS</span>
+              </a>
+              <a
+                href={testWhatsappHref}
+                target="_blank"
+                rel="noreferrer"
+                className="py-2.5 px-3 rounded-xl bg-[#25D366] hover:opacity-90 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>💬 Lui envoyer sur WhatsApp</span>
+              </a>
+              <a
+                href={testMailHref}
+                className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>✉️ Lui envoyer par Mail</span>
+              </a>
+            </div>
+          </div>
+        )}
       </form>
 
       {/* =================================================================== */}
@@ -3166,9 +3106,40 @@ const OrderAdminCard: React.FC<{
             ) : (
               <Globe className="w-4 h-4" />
             )}
-            <span>{order.liveUrl ? 'Mettre à jour le vrai site' : 'Envoyer le vrai site (.fr / .com)'}</span>
+            <span>{order.liveUrl ? 'Mettre à jour le vrai site' : 'Enregistrer le vrai site (.fr / .com)'}</span>
           </button>
         </div>
+
+        {/* 1-CLICK IPHONE SMS / WHATSAPP / MAIL BUTTONS ONCE FINAL .FR / .COM IS SAVED */}
+        {order.liveUrl && (
+          <div className="pt-2 space-y-2 border-t border-white/10">
+            <p className="text-[11px] text-emerald-200">
+              🎉 <strong>Vrai site enregistré !</strong> Prévenez le client en 1 clic :
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <a
+                href={liveSmsHref}
+                className="py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>📱 Envoyer vrai site par SMS</span>
+              </a>
+              <a
+                href={liveWhatsappHref}
+                target="_blank"
+                rel="noreferrer"
+                className="py-2.5 px-3 rounded-xl bg-[#25D366] hover:opacity-90 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>💬 Envoyer sur WhatsApp</span>
+              </a>
+              <a
+                href={liveMailHref}
+                className="py-2.5 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+              >
+                <span>✉️ Envoyer par Mail</span>
+              </a>
+            </div>
+          </div>
+        )}
       </form>
 
       {/* OPTIONS AVANCÉES REPLIÉES (POUR GARDER L'ÉCRAN ULTRA PROPRE) */}

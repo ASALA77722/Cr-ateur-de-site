@@ -17,11 +17,17 @@ export const Navbar: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeSuiviUrl, setActiveSuiviUrl] = useState<string | null>(null);
 
   const isConfigurator = location.pathname.startsWith('/configurateur');
 
   useEffect(() => {
     setMobileOpen(false);
+    try {
+      setActiveSuiviUrl(localStorage.getItem('av_active_suivi'));
+    } catch {
+      setActiveSuiviUrl(null);
+    }
   }, [location.pathname, location.hash]);
 
   const handleSectionLink = (sectionId: string) => {
@@ -109,19 +115,26 @@ export const Navbar: React.FC = () => {
 
         {/* Desktop Right Actions */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-          {user?.role === 'admin' && (
+          {activeSuiviUrl && !location.pathname.startsWith('/suivi/') && (
             <Link
-              to="/admin"
-              className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition-colors ${
-                location.pathname.startsWith('/admin')
-                  ? 'bg-amber-500/15 text-amber-200 border-amber-400/30'
-                  : 'bg-white/[0.02] text-amber-300/90 border-white/10 hover:border-amber-400/35'
-              }`}
+              to={activeSuiviUrl}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/30 transition-colors"
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Admin</span>
+              Mon site en cours 👍/👎
             </Link>
           )}
+
+          <Link
+            to="/admin"
+            className={`px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-1.5 border transition-colors ${
+              location.pathname.startsWith('/admin')
+                ? 'bg-amber-500/15 text-amber-200 border-amber-400/30'
+                : 'bg-white/[0.02] text-amber-300/90 border-white/10 hover:border-amber-400/35'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Espace Patron</span>
+          </Link>
 
           <Link
             to={user ? '/espace-client' : '/connexion'}
@@ -153,14 +166,23 @@ export const Navbar: React.FC = () => {
 
         {/* Mobile Controls */}
         <div className="flex items-center gap-2 lg:hidden">
-          {!isConfigurator && (
+          {activeSuiviUrl && !location.pathname.startsWith('/suivi/') ? (
             <Link
-              to="/configurateur"
-              className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-950 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"
+              to={activeSuiviUrl}
+              className="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 inline-flex items-center gap-1"
             >
-              <span>Créer mon site</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <span>Mon site 👍/👎</span>
             </Link>
+          ) : (
+            !isConfigurator && (
+              <Link
+                to="/configurateur"
+                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white text-slate-950 hover:bg-slate-100 transition-colors inline-flex items-center gap-1.5"
+              >
+                <span>Créer mon site</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )
           )}
 
           <button
@@ -215,19 +237,28 @@ export const Navbar: React.FC = () => {
                 <ChevronRight className="w-4 h-4 text-slate-500" />
               </Link>
 
-              {user?.role === 'admin' && (
+              {activeSuiviUrl && (
                 <Link
-                  to="/admin"
+                  to={activeSuiviUrl}
                   onClick={() => setMobileOpen(false)}
-                  className="w-full px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-400/25 text-sm font-medium text-amber-200 flex items-center justify-between"
+                  className="w-full px-4 py-3 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-sm font-bold text-emerald-200 flex items-center justify-between"
                 >
-                  <span className="flex items-center gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-amber-400" />
-                    <span>Administration</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-amber-400/70" />
+                  <span>Suivre ma demande / Mon site de test 👍/👎</span>
+                  <ChevronRight className="w-4 h-4 text-emerald-300" />
                 </Link>
               )}
+
+              <Link
+                to="/admin"
+                onClick={() => setMobileOpen(false)}
+                className="w-full px-4 py-3 rounded-xl bg-amber-500/12 border border-amber-400/30 text-sm font-bold text-amber-200 flex items-center justify-between"
+              >
+                <span className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-amber-400" />
+                  <span>Espace Patron (Greg)</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-amber-400/70" />
+              </Link>
 
               {user && (
                 <button

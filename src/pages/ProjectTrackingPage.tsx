@@ -125,8 +125,15 @@ export const ProjectTrackingPage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (token) {
+      try {
+        localStorage.setItem('av_active_suivi', `/suivi/${token}`);
+      } catch {
+        // ignore storage restrictions
+      }
+    }
     fetchTracking(false);
-  }, [fetchTracking]);
+  }, [token, fetchTracking]);
 
   useEffect(() => {
     if (paymentParam === 'success') {
