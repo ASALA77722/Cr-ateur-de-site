@@ -23,6 +23,8 @@ import {
   Sliders,
   Smartphone,
   Sparkles,
+  Star,
+  ThumbsUp,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -183,7 +185,11 @@ export const HomePage: React.FC = () => {
       baseCfg.company.phone = contactPhone.trim();
       baseCfg.company.sector = contactSector.trim();
 
-      const res = await apiRequest<{ quote: QuoteRecord; configurationId: number }>(
+      const res = await apiRequest<{
+        quote: QuoteRecord;
+        configurationId: number;
+        trackingUrl?: string;
+      }>(
         '/api/public/quote-request',
         {
           method: 'POST',
@@ -193,17 +199,20 @@ export const HomePage: React.FC = () => {
             email: contactEmail.trim(),
             phone: contactPhone.trim(),
             sector: contactSector.trim(),
-            projectName: `${contactCompany.trim()} — Prise de contact`,
+            projectName: `${contactCompany.trim()} — Création de site`,
             desiredDeadline: 'À définir lors de notre échange',
             clientMessage:
-              contactNotes.trim() || 'Demande d’échange envoyée depuis le formulaire de contact.',
+              contactNotes.trim() || 'Demande envoyée depuis l’accueil.',
             data: baseCfg,
           }),
         }
       );
 
       setContactConfirmed(res.quote);
-      showToast('Votre demande a bien été transmise à notre équipe.', 'success');
+      showToast('Demande envoyée ! Accédez à votre page de suivi.', 'success');
+      if (res.trackingUrl) {
+        navigate(res.trackingUrl);
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Une erreur est survenue lors de l’envoi.',
@@ -338,18 +347,18 @@ export const HomePage: React.FC = () => {
     },
     {
       num: '05',
-      title: 'Demande de devis',
-      desc: 'Transmettez votre configuration en quelques clics, gratuitement et sans aucun paiement immédiat.',
+      title: 'Envoi gratuit de votre demande',
+      desc: 'Vous envoyez votre demande en 1 clic sans rien payer maintenant : nous préparons aussitôt votre site de test.',
     },
     {
       num: '06',
-      title: 'Échange avec le client',
-      desc: 'Nous faisons le point ensemble sur vos contenus, vos attentes et vous présentons un aperçu temporaire de validation.',
+      title: 'Site de test & Validation 👍 / 👎',
+      desc: 'Vous recevez le lien du site de test, vous dites si c’est bon avec 👍 (ou 👎 avec vos retouches) et publiez votre avis.',
     },
     {
       num: '07',
-      title: 'Création et livraison',
-      desc: 'Après validation, nous finalisons le site, connectons votre domaine officiel (.fr ou .com) et assurons la mise en ligne.',
+      title: 'Choix du .fr / .com, Achat & Vrai site',
+      desc: 'Dès confirmation 👍, vous choisissez votre domaine officiel (.fr, .com…), réglez par Carte Bancaire et recevez votre vrai site !',
     },
   ];
 
@@ -1127,6 +1136,93 @@ export const HomePage: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          7B. AVIS CLIENTS VÉRIFIÉS APRÈS CONFIRMATION (#avis)
+      ===================================================================== */}
+      <section id="avis" className="py-16 sm:py-24 bg-[#06080E] border-b border-white/[0.06]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+          <div className="max-w-2xl space-y-3">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-emerald-400">
+              <ThumbsUp className="w-3.5 h-3.5" />
+              <span>Avis clients vérifiés</span>
+            </span>
+            <h2 className="font-display text-2xl sm:text-4xl font-bold text-white leading-tight">
+              Ils ont testé leur site avant de payer et ont validé avec 👍
+            </h2>
+            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              Chaque avis ci-dessous est publié directement par un client après réception et
+              validation de son site de test.
+            </p>
+          </div>
+
+          {catalog.reviews && catalog.reviews.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {catalog.reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="p-6 rounded-3xl bg-[#0C0F1A] border border-white/10 flex flex-col justify-between gap-4 shadow-lg"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star
+                            key={s}
+                            className={`w-4 h-4 ${
+                              s <= rev.rating
+                                ? 'fill-amber-400 text-amber-400'
+                                : 'text-slate-700'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-semibold text-emerald-300">
+                        <ThumbsUp className="w-3 h-3" />
+                        <span>Site validé</span>
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-200 leading-relaxed">« {rev.comment} »</p>
+                  </div>
+
+                  <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-bold text-white">{rev.authorName}</div>
+                      {rev.companyName && (
+                        <div className="text-slate-400">{rev.companyName}</div>
+                      )}
+                    </div>
+                    {rev.domainChosen && (
+                      <span className="font-mono-tech text-[11px] text-indigo-300">
+                        {rev.domainChosen}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-7 rounded-3xl bg-[#0C0F1A] border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="font-display font-bold text-base text-white">
+                  Testez votre site gratuitement avant tout paiement
+                </div>
+                <p className="text-xs sm:text-sm text-slate-400">
+                  Envoyez votre demande, recevez votre site de test, votez 👍 et soyez le prochain
+                  client vérifié affiché ici !
+                </p>
+              </div>
+              <Link
+                to="/configurateur"
+                className="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm whitespace-nowrap inline-flex items-center gap-2"
+              >
+                <span>Demander mon site de test</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 

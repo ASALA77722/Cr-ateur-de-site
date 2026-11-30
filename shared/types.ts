@@ -113,7 +113,7 @@ export interface CompanyIdentity {
   openingHours?: string;
   whatsapp?: string;
   domainName?: string;
-  domainExtension?: '.fr' | '.com' | '.own';
+  domainExtension?: '.fr' | '.com' | '.net' | '.org' | '.own';
   domainStatus?: 'need_new' | 'already_have' | 'unsure';
   contentReadiness?: 'have_all' | 'need_help_texts' | 'need_all_turnkey';
   referenceUrls?: string;
@@ -283,6 +283,19 @@ export interface SiteSettings {
   nowpaymentsApiKey?: string;
 }
 
+export interface ClientReview {
+  id: number;
+  orderId: number | null;
+  authorName: string;
+  companyName: string;
+  rating: number;
+  comment: string;
+  domainChosen?: string;
+  verified: boolean;
+  visible: boolean;
+  createdAt: string;
+}
+
 export interface PublicCatalogPayload {
   settings: SiteSettings;
   pricingTiers: PricingTier[];
@@ -290,6 +303,7 @@ export interface PublicCatalogPayload {
   designs: DesignTemplate[];
   faqs: FaqItem[];
   showcase: ShowcaseProject[];
+  reviews?: ClientReview[];
   stripeStatus: {
     configured: boolean;
     publishableKey: string | null;
@@ -363,9 +377,11 @@ export interface ProjectMilestone {
 export interface OrderRecord {
   id: number;
   reference: string;
+  accessToken?: string;
   userId: number;
   userEmail?: string;
   userName?: string;
+  userPhone?: string;
   quoteId: number;
   configurationId: number;
   projectName: string;
@@ -375,6 +391,11 @@ export interface OrderRecord {
   paymentStatus: PaymentStatus;
   progressPercent: number;
   stagingUrl: string;
+  liveUrl?: string;
+  testVote?: 'none' | 'up' | 'down';
+  clientFeedback?: string;
+  clientFeedbackAt?: string | null;
+  hasReview?: boolean;
   deliveryNotes: string;
   paymentLinkUrl?: string;
   stripeSessionId: string | null;

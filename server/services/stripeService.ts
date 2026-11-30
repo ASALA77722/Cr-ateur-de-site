@@ -92,6 +92,42 @@ export async function createStripeCheckoutSession(params: {
   return { id: payload.id, url: payload.url };
 }
 
+export async function fetchStripeSessionPaymentStatus(
+  sessionId: string
+): Promise<{ paid: boolean; orderId?: number }> {
+  const secretKey = resolveStripeSecretKey();
+  const cleanId = (sessionId || '').trim();
+  if (!secretKey || !cleanId) {
+    return { paid: false };
+  }
+
+  const response = await fetch(
+    `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(cleanId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+      },
+    }
+  );
+
+  if (!response.ok) {
+    return { paid: false };
+  }
+
+  const data = (await response.json()) as {
+    payment_status?: string;
+    client_reference_id?: string;
+    metadata?: { order_id?: string };
+  };
+
+  const rawOrderId = data.metadata?.order_id || data.client_reference_id;
+  return {
+    paid: data.payment_status === 'paid',
+    orderId: rawOrderId ? Number(rawOrderId) : undefined,
+  };
+}
+
 export function verifyStripeWebhookSignature(
   rawBody: Buffer,
   signatureHeader: string | undefined

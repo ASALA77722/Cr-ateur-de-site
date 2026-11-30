@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,6 +11,7 @@ import {
   DEFAULT_SITE_SETTINGS,
 } from '../../shared/defaults';
 import type {
+  ClientReview,
   DemoSiteRecord,
   DesignTemplate,
   FaqItem,
@@ -182,6 +184,19 @@ export function initDatabase(): void {
       config_json TEXT NOT NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS client_reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id INTEGER UNIQUE,
+      author_name TEXT NOT NULL,
+      company_name TEXT NOT NULL DEFAULT '',
+      rating INTEGER NOT NULL DEFAULT 5,
+      comment TEXT NOT NULL,
+      domain_chosen TEXT NOT NULL DEFAULT '',
+      verified INTEGER NOT NULL DEFAULT 1,
+      visible INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
     );
   `);
 
@@ -514,6 +529,58 @@ export function initDatabase(): void {
       `INSERT INTO app_migrations (key, applied_at) VALUES ('kraken_wallet_configured_v7', ?)`
     ).run(now);
   }
+
+  // Ensure new validation/tracking columns exist on orders
+  const orderCols = new Set(
+    (db.prepare(`PRAGMA table_info(orders)`).all() as { name: string }[]).map((c) => c.name)
+  );
+  if (!orderCols.has('payment_link_url')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN payment_link_url TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!orderCols.has('access_token')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN access_token TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!orderCols.has('live_url')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN live_url TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!orderCols.has('test_vote')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN test_vote TEXT NOT NULL DEFAULT 'none'`);
+  }
+  if (!orderCols.has('client_feedback')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN client_feedback TEXT NOT NULL DEFAULT ''`);
+  }
+  if (!orderCols.has('client_feedback_at')) {
+    db.exec(`ALTER TABLE orders ADD COLUMN client_feedback_at TEXT`);
+  }
+
+  // Backfill access_token for any existing orders
+  const missingTokens = db
+    .prepare(`SELECT id FROM orders WHERE access_token IS NULL OR access_token = ''`)
+    .all() as { id: number }[];
+  if (missingTokens.length > 0) {
+    const updToken = db.prepare(`UPDATE orders SET access_token = ? WHERE id = ?`);
+    for (const row of missingTokens) {
+      updToken.run(crypto.randomBytes(18).toString('hex'), row.id);
+    }
+  }
+
+  // Ensure domain-net feature exists in catalog
+  const domainNetFeat = DEFAULT_FEATURES_CATALOG.find((f) => f.slug === 'domain-net');
+  if (domainNetFeat) {
+    db.prepare(
+      `INSERT OR IGNORE INTO features_catalog (slug, name, category, description, price, included_in_base, enabled, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      domainNetFeat.slug,
+      domainNetFeat.name,
+      domainNetFeat.category,
+      domainNetFeat.description,
+      domainNetFeat.price,
+      domainNetFeat.includedInBase ? 1 : 0,
+      domainNetFeat.enabled ? 1 : 0,
+      domainNetFeat.sortOrder
+    );
+  }
 }
 
 export function getSiteSettings(): SiteSettings {
@@ -650,3 +717,100 @@ export function getDemoSiteBySlug(slug: string): DemoSiteRecord | null {
     .get(slug.trim().toLowerCase()) as RawDemoRow | undefined;
   return row ? mapDemoRow(row) : null;
 }
+
+interface RawReviewRow {
+  id: number;
+  order_id: number | null;
+  author_name: string;
+  company_name: string;
+  rating: number;
+  comment: string;
+  domain_chosen: string;
+  verified: number;
+  visible: number;
+  created_at: string;
+}
+
+function mapReviewRow(r: RawReviewRow): ClientReview {
+  return {
+    id: r.id,
+    orderId: r.order_id,
+    authorName: r.author_name,
+    companyName: r.company_name,
+    rating: Number(r.rating || 5),
+    comment: r.comment,
+    domainChosen: r.domain_chosen || undefined,
+    verified: Boolean(r.verified),
+    visible: Boolean(r.visible),
+    createdAt: r.created_at,
+  };
+}
+
+export function getPublicReviews(): ClientReview[] {
+  const rows = db
+    .prepare(`SELECT * FROM client_reviews WHERE visible = 1 ORDER BY created_at DESC, id DESC`)
+    .all() as unknown as RawReviewRow[];
+  return rows.map(mapReviewRow);
+}
+
+export function getAllReviewsAdmin(): ClientReview[] {
+  const rows = db
+    .prepare(`SELECT * FROM client_reviews ORDER BY created_at DESC, id DESC`)
+    .all() as unknown as RawReviewRow[];
+  return rows.map(mapReviewRow);
+}
+
+export function upsertOrderReview(params: {
+  orderId: number;
+  authorName: string;
+  companyName: string;
+  rating: number;
+  comment: string;
+  domainChosen?: string;
+}): ClientReview {
+  const now = new Date().toISOString();
+  const safeRating = Math.max(1, Math.min(5, Math.round(Number(params.rating) || 5)));
+  const existing = db
+    .prepare(`SELECT id FROM client_reviews WHERE order_id = ?`)
+    .get(params.orderId) as { id: number } | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE client_reviews
+       SET author_name = ?, company_name = ?, rating = ?, comment = ?, domain_chosen = COALESCE(NULLIF(?, ''), domain_chosen), visible = 1
+       WHERE id = ?`
+    ).run(
+      params.authorName.trim() || 'Client vérifié',
+      params.companyName.trim(),
+      safeRating,
+      params.comment.trim(),
+      (params.domainChosen || '').trim(),
+      existing.id
+    );
+    const updated = db
+      .prepare(`SELECT * FROM client_reviews WHERE id = ?`)
+      .get(existing.id) as unknown as RawReviewRow;
+    return mapReviewRow(updated);
+  }
+
+  const ins = db
+    .prepare(
+      `INSERT INTO client_reviews (order_id, author_name, company_name, rating, comment, domain_chosen, verified, visible, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 1, ?)`
+    )
+    .run(
+      params.orderId,
+      params.authorName.trim() || 'Client vérifié',
+      params.companyName.trim(),
+      safeRating,
+      params.comment.trim(),
+      (params.domainChosen || '').trim(),
+      now
+    );
+
+  const created = db
+    .prepare(`SELECT * FROM client_reviews WHERE id = ?`)
+    .get(Number(ins.lastInsertRowid)) as unknown as RawReviewRow;
+  return mapReviewRow(created);
+}
+

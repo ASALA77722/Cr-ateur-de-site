@@ -18,16 +18,21 @@ import {
   Palette,
   Plus,
   Save,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   Users,
   X,
 } from 'lucide-react';
 import { formatFullCreationBrief, type BriefMetadata } from '../../shared/briefFormatter';
 import type {
+  ClientReview,
   DemoSiteRecord,
   DesignTemplate,
   FeatureCatalogItem,
@@ -63,6 +68,7 @@ interface AdminOverviewResponse {
   orders: OrderRecord[];
   notes: InternalNote[];
   demos?: DemoSiteRecord[];
+  reviews?: ClientReview[];
   adminSettings?: SiteSettings;
   resendConfigured?: boolean;
   stripeStatus: {
@@ -104,8 +110,8 @@ export const AdminPage: React.FC = () => {
   const [adminNewPassword, setAdminNewPassword] = useState('');
   const [savingAdminPassword, setSavingAdminPassword] = useState(false);
 
-  // Admin workspace state
-  const [tab, setTab] = useState<AdminTab>('dashboard');
+  // Admin workspace state — open directly on Client Requests & Sites for maximum simplicity
+  const [tab, setTab] = useState<AdminTab>('orders');
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [loadingData, setLoadingData] = useState(false);
 
@@ -700,30 +706,30 @@ export const AdminPage: React.FC = () => {
         </form>
       )}
 
-      {/* Admin Navigation Tabs */}
+      {/* Admin Navigation Tabs — Demandes & Sites first! */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {(
           [
-            { id: 'dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
-            {
-              id: 'quotes',
-              label: `Devis (${overview?.quotes.length ?? 0})`,
-              icon: FileText,
-            },
             {
               id: 'orders',
-              label: `Commandes & Projets (${overview?.orders.length ?? 0})`,
+              label: `Demandes & Sites (${overview?.orders.length ?? 0})`,
               icon: FolderKanban,
             },
+            { id: 'dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
+            { id: 'cms', label: 'Stripe, Mot de passe & Avis', icon: Settings },
+            { id: 'pricing', label: 'Tarifs', icon: CreditCard },
+            { id: 'features', label: 'Options', icon: Sliders },
+            { id: 'designs', label: 'Designs', icon: LayoutTemplate },
             {
               id: 'clients',
-              label: `Clients & Configs (${overview?.clients.length ?? 0})`,
+              label: `Clients (${overview?.clients.length ?? 0})`,
               icon: Users,
             },
-            { id: 'pricing', label: 'Tarification', icon: CreditCard },
-            { id: 'features', label: 'Fonctionnalités', icon: Sliders },
-            { id: 'designs', label: 'Modèles design', icon: LayoutTemplate },
-            { id: 'cms', label: 'Contenus & Stripe', icon: Settings },
+            {
+              id: 'quotes',
+              label: `Anciens devis (${overview?.quotes.length ?? 0})`,
+              icon: FileText,
+            },
           ] as { id: AdminTab; label: string; icon: React.ElementType }[]
         ).map((item) => {
           const Icon = item.icon;
@@ -907,12 +913,39 @@ export const AdminPage: React.FC = () => {
             </div>
           )}
 
-          {/* 3. COMMANDES & PROJETS EN COURS / TERMINÉS */}
+          {/* 3. DEMANDES CLIENTS, SITES DE TEST (👍/👎) & LIVRAISON (.FR / .COM) */}
           {tab === 'orders' && overview && (
             <div className="space-y-5">
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#0C0F1A] border border-indigo-400/25 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/8">
+                  <strong className="text-emerald-300 block mb-0.5">1. Demande reçue</strong>
+                  <span className="text-slate-300">
+                    Cliquez sur « Copier le Brief IA » pour générer le site de test.
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/8">
+                  <strong className="text-indigo-300 block mb-0.5">2. Coller le site de test</strong>
+                  <span className="text-slate-300">
+                    Le client vote 👍 ou 👎, laisse son avis public et choisit son .fr / .com.
+                  </span>
+                </div>
+                <div className="p-3 rounded-xl bg-white/[0.03] border border-white/8">
+                  <strong className="text-amber-300 block mb-0.5">3. Après achat 💰</strong>
+                  <span className="text-slate-300">
+                    Dès que c’est marqué PAYÉ, créez son .fr / .com et collez le vrai lien !
+                  </span>
+                </div>
+              </div>
+
               {overview.orders.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-[#0C0F1A] border border-white/10 text-center text-sm text-slate-400">
-                  Aucune commande enregistrée pour l’instant.
+                <div className="p-8 rounded-2xl bg-[#0C0F1A] border border-white/10 text-center space-y-2">
+                  <div className="font-display font-bold text-base text-white">
+                    Prêt à recevoir vos premières demandes !
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-400">
+                    Dès qu’un client envoie sa demande sur votre site, elle s’affichera
+                    automatiquement ici avec les 3 étapes prêtes à cliquer.
+                  </p>
                 </div>
               ) : (
                 overview.orders.map((ord) => (
@@ -2821,204 +2854,445 @@ const OrderAdminCard: React.FC<{
   );
   const [progressPercent, setProgressPercent] = useState<number>(order.progressPercent);
   const [stagingUrl, setStagingUrl] = useState<string>(order.stagingUrl);
+  const [liveUrl, setLiveUrl] = useState<string>(order.liveUrl || '');
   const [deliveryNotes, setDeliveryNotes] = useState<string>(order.deliveryNotes);
   const [paymentLinkUrl, setPaymentLinkUrl] = useState<string>(order.paymentLinkUrl || '');
+  const [sendingTest, setSendingTest] = useState(false);
+  const [sendingLive, setSendingLive] = useState(false);
+
+  const clientTrackingFullUrl = order.accessToken
+    ? `${window.location.origin}/suivi/${order.accessToken}`
+    : '';
+
+  const ext = order.configSnapshot.company.domainExtension || '.fr';
+  const domainRoot = order.configSnapshot.company.domainName || '';
+  const chosenDomainDisplay = domainRoot
+    ? ext === '.own'
+      ? `${domainRoot} (domaine déjà au client)`
+      : `www.${domainRoot}${ext}`
+    : `Non encore choisi (${ext})`;
+
+  const handleSendTestLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stagingUrl.trim()) {
+      showToast('Collez d’abord le lien du site de test.', 'error');
+      return;
+    }
+    setSendingTest(true);
+    try {
+      await apiRequest(`/api/admin/orders/${order.id}/test-link`, {
+        method: 'PUT',
+        body: JSON.stringify({ stagingUrl: stagingUrl.trim() }),
+      });
+      await onRefreshOverview();
+      if (clientTrackingFullUrl) {
+        try {
+          await navigator.clipboard.writeText(
+            `Bonjour ${order.userName || ''}, votre site de test est prêt ! Cliquez ici pour le découvrir et voter 👍 ou 👎 : ${clientTrackingFullUrl}`
+          );
+          showToast(
+            'Site de test envoyé ! Le message avec le lien client est copié dans votre presse-papiers.',
+            'success'
+          );
+          return;
+        } catch {
+          // ignore clipboard block
+        }
+      }
+      showToast('Lien du site de test envoyé au client !', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur envoi lien test.', 'error');
+    } finally {
+      setSendingTest(false);
+    }
+  };
+
+  const handleSendLiveLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!liveUrl.trim()) {
+      showToast('Collez d’abord le lien du vrai site officiel (.fr / .com).', 'error');
+      return;
+    }
+    setSendingLive(true);
+    try {
+      await apiRequest(`/api/admin/orders/${order.id}/live-link`, {
+        method: 'PUT',
+        body: JSON.stringify({ liveUrl: liveUrl.trim() }),
+      });
+      await onRefreshOverview();
+      showToast('Bravo ! Le vrai site officiel (.fr / .com) est livré au client !', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Erreur envoi site final.', 'error');
+    } finally {
+      setSendingLive(false);
+    }
+  };
 
   return (
-    <div className="p-6 rounded-2xl bg-[#0C0F1A] border border-white/12 space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <span className="font-mono-tech text-xs text-emerald-400">
-            {order.reference} • {order.amount.toLocaleString('fr-FR')} {currencySymbol} HT •{' '}
-            {order.userName} ({order.userEmail})
-          </span>
-          <h3 className="font-display text-xl font-bold text-white mt-0.5">{order.projectName}</h3>
+    <div className="p-5 sm:p-6 rounded-3xl bg-[#0C0F1A] border border-white/12 space-y-5 shadow-xl">
+      {/* EN-TÊTE CLIENT + BOUTON COPIER LE BRIEF IA */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono-tech text-xs font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-400/30 px-2.5 py-0.5 rounded-full">
+              {order.reference}
+            </span>
+            <span className="font-mono-tech text-xs font-bold text-emerald-300">
+              {order.amount.toLocaleString('fr-FR')} {currencySymbol}
+            </span>
+            {order.paymentStatus === 'paid' ? (
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-bold text-emerald-200">
+                💰 PAYÉ
+              </span>
+            ) : (
+              <span className="px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[11px] text-slate-300">
+                Paiement après validation 👍
+              </span>
+            )}
+          </div>
+          <h3 className="font-display text-xl font-bold text-white">{order.projectName}</h3>
+          <div className="text-xs text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>👤 {order.userName}</span>
+            <a href={`mailto:${order.userEmail}`} className="text-indigo-300 underline">
+              {order.userEmail}
+            </a>
+            {(order.userPhone || order.configSnapshot.company.phone) && (
+              <a
+                href={`tel:${(order.userPhone || order.configSnapshot.company.phone).replace(/\s+/g, '')}`}
+                className="text-emerald-300 font-semibold"
+              >
+                📞 {order.userPhone || order.configSnapshot.company.phone}
+              </a>
+            )}
+          </div>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onCopyBrief}
-            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-lg shadow-emerald-500/20"
           >
             <Copy className="w-4 h-4" />
-            <span>Copier tout le Brief (prêt à créer)</span>
+            <span>1. Copier le Brief IA</span>
           </button>
+
+          {clientTrackingFullUrl && (
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(
+                  `Bonjour ${order.userName || ''}, voici votre lien pour voir votre site de test, voter 👍/👎 et choisir votre .fr / .com : ${clientTrackingFullUrl}`
+                );
+                showToast('Message + lien client copiés ! Collez-le par SMS, WhatsApp ou Mail.', 'success');
+              }}
+              className="px-3.5 py-2.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 text-xs font-semibold text-indigo-200 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Copier lien client</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => onInspect('brief')}
-            className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <FileText className="w-4 h-4 text-emerald-300" />
-            <span>Lire le brief</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onInspect('preview')}
-            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Eye className="w-4 h-4 text-cyan-400" />
-            <span>Aperçu</span>
+            <FileText className="w-3.5 h-3.5 text-slate-300" />
+            <span>Détails</span>
           </button>
         </div>
       </div>
 
-      <DemoControlPanel
-        orderId={order.id}
-        quoteId={order.quoteId}
-        projectName={order.projectName}
-        clientName={order.userName}
-        configSnapshot={order.configSnapshot}
-        demo={demo}
-        onRefreshOverview={onRefreshOverview}
-        showToast={showToast}
-      />
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">Étape du projet</label>
-          <select
-            value={orderStatus}
-            onChange={(e) => setOrderStatus(e.target.value as OrderRecord['orderStatus'])}
-            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-          >
-            <option value="awaiting_kickoff">En attente de lancement</option>
-            <option value="discovery">Cadrage fonctionnel & UX</option>
-            <option value="design">Maquettage UI & Direction artistique</option>
-            <option value="development">Développement Full-Stack</option>
-            <option value="qa_testing">Recette, Tests iPhone & SEO</option>
-            <option value="completed">Terminé / Mis en ligne</option>
-            <option value="cancelled">Annulé</option>
-          </select>
+      {/* MESSAGE INITIAL DU CLIENT S'IL Y EN A UN */}
+      {order.deliveryNotes && (
+        <div className="p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-slate-300">
+          <strong className="text-white">Message du client :</strong> {order.deliveryNotes}
         </div>
+      )}
 
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">Statut du règlement</label>
-          <select
-            value={paymentStatus}
-            onChange={(e) => setPaymentStatus(e.target.value as OrderRecord['paymentStatus'])}
-            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-          >
-            <option value="unconfigured_pending">En attente (Hors ligne / Stripe non actif)</option>
-            <option value="awaiting_payment">En attente de règlement client</option>
-            <option value="paid">Payé / Réglé</option>
-            <option value="refunded">Remboursé</option>
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">
-            Avancement global : {progressPercent} %
+      {/* =================================================================== */}
+      {/* ÉTAPE A : COLLER LE LIEN DU SITE DE TEST                            */}
+      {/* =================================================================== */}
+      <form
+        onSubmit={handleSendTestLink}
+        className="p-4 rounded-2xl bg-[#080B14] border border-indigo-400/30 space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
+            <span className="w-5 h-5 rounded-full bg-indigo-500 text-white text-xs flex items-center justify-center font-bold">
+              2
+            </span>
+            <span>Coller le lien du site de test à envoyer au client</span>
           </label>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={progressPercent}
-            onChange={(e) => setProgressPercent(Number(e.target.value))}
-            className="w-full accent-indigo-500 mt-2 cursor-pointer"
-          />
+          {order.stagingUrl && (
+            <a
+              href={order.stagingUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] text-indigo-300 underline inline-flex items-center gap-1"
+            >
+              <span>Ouvrir le test actuel</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">
-            URL de préproduction ou du site livré
-          </label>
+        <div className="flex flex-col sm:flex-row gap-2.5">
           <input
-            type="url"
+            type="text"
             value={stagingUrl}
             onChange={(e) => setStagingUrl(e.target.value)}
-            placeholder="https://preprod.client.fr"
-            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">
-            Lien de paiement CB dédié à cette commande (CB → Kraken)
-          </label>
-          <input
-            type="url"
-            value={paymentLinkUrl}
-            onChange={(e) => setPaymentLinkUrl(e.target.value)}
-            placeholder="https://buy.stripe.com/... ou lien CoinGate"
-            className="w-full rounded-xl bg-[#080A12] border border-indigo-400/30 px-3 py-2 text-xs text-white"
-          />
-        </div>
-        <div>
-          <label className="block text-xs text-slate-400 mb-1">
-            Compte-rendu d’avancement (visible dans l’espace client)
-          </label>
-          <input
-            type="text"
-            value={deliveryNotes}
-            onChange={(e) => setDeliveryNotes(e.target.value)}
-            placeholder="Ex : Maquettes validées, intégration mobile en cours..."
-            className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
-          />
-        </div>
-      </div>
-
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() =>
-            onSave({
-              orderStatus,
-              paymentStatus,
-              progressPercent,
-              stagingUrl,
-              deliveryNotes,
-              paymentLinkUrl,
-            })
-          }
-          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <Save className="w-3.5 h-3.5" />
-          <span>Mettre à jour la commande & le suivi client</span>
-        </button>
-      </div>
-
-      {/* Internal Notes */}
-      <div className="pt-3 border-t border-white/10 space-y-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
-          Notes internes projet
-        </div>
-        {notes.map((n) => (
-          <div
-            key={n.id}
-            className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/20 text-xs text-amber-100 flex items-center justify-between"
-          >
-            <span>
-              <strong>{n.authorName} :</strong> {n.content}
-            </span>
-            <button
-              type="button"
-              onClick={() => onDeleteNote(n.id)}
-              className="text-amber-300 hover:text-white cursor-pointer"
-            >
-              ×
-            </button>
-          </div>
-        ))}
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={noteDraft}
-            onChange={(e) => onNoteDraftChange(e.target.value)}
-            placeholder="Ajouter une note interne sur cette commande..."
-            className="flex-1 rounded-lg bg-[#080A12] border border-white/10 px-3 py-1.5 text-xs text-white"
+            placeholder="Collez ici le lien du site de test (ex : https://...)"
+            className="flex-1 rounded-xl bg-[#0D111E] border border-white/15 px-3.5 py-2.5 text-xs sm:text-sm text-white"
           />
           <button
-            type="button"
-            onClick={onAddNote}
-            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer"
+            type="submit"
+            disabled={sendingTest}
+            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
           >
-            Ajouter note
+            {sendingTest ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            <span>{order.stagingUrl ? 'Mettre à jour & Renvoyer' : 'Envoyer le site de test'}</span>
           </button>
         </div>
+      </form>
+
+      {/* =================================================================== */}
+      {/* ÉTAPE B : VOTE DU CLIENT (👍 POUCE HAUT / 👎 POUCE BAS + MESSAGE)   */}
+      {/* =================================================================== */}
+      <div
+        className={`p-4 rounded-2xl border flex flex-col gap-1.5 ${
+          order.testVote === 'up'
+            ? 'bg-emerald-500/12 border-emerald-400/40 text-emerald-100'
+            : order.testVote === 'down'
+            ? 'bg-amber-500/15 border-amber-400/45 text-amber-100'
+            : 'bg-white/[0.02] border-white/10 text-slate-400'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-bold">
+          <div className="flex items-center gap-2">
+            {order.testVote === 'up' && (
+              <>
+                <ThumbsUp className="w-4 h-4 text-emerald-400" />
+                <span className="text-emerald-300">
+                  👍 C’EST BON ! Le client a validé le site de test
+                </span>
+              </>
+            )}
+            {order.testVote === 'down' && (
+              <>
+                <ThumbsDown className="w-4 h-4 text-amber-400" />
+                <span className="text-amber-300">
+                  👎 À MODIFIER — Le client demande une retouche :
+                </span>
+              </>
+            )}
+            {(!order.testVote || order.testVote === 'none') && (
+              <span>
+                ⏳ Réponse client :{' '}
+                {order.stagingUrl
+                  ? 'En attente du vote 👍 ou 👎 du client'
+                  : 'Envoyez d’abord le lien du site de test ci-dessus'}
+              </span>
+            )}
+          </div>
+          {order.hasReview && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 text-[11px]">
+              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+              <span>Avis publié sur l’accueil</span>
+            </span>
+          )}
+        </div>
+        {order.clientFeedback && (
+          <p className="text-xs sm:text-sm text-white bg-black/25 rounded-xl p-3 mt-1">
+            « {order.clientFeedback} »
+          </p>
+        )}
       </div>
+
+      {/* =================================================================== */}
+      {/* ÉTAPE C : PAIEMENT + DOMAINE (.FR / .COM) + ENVOI DU VRAI SITE      */}
+      {/* =================================================================== */}
+      <form
+        onSubmit={handleSendLiveLink}
+        className={`p-4 rounded-2xl border space-y-3 ${
+          order.paymentStatus === 'paid'
+            ? 'bg-emerald-950/35 border-emerald-400/45'
+            : 'bg-[#080B14] border-white/12'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-white">
+            <span className="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 text-xs flex items-center justify-center font-bold">
+              3
+            </span>
+            <span>Créer & envoyer le vrai site (.fr / .com) après paiement</span>
+          </div>
+
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-bold ${
+              order.paymentStatus === 'paid'
+                ? 'bg-emerald-500 text-slate-950'
+                : 'bg-amber-500/15 border border-amber-400/30 text-amber-200'
+            }`}
+          >
+            {order.paymentStatus === 'paid'
+              ? `✅ ACHAT PAYÉ (${order.amount} €) — Prêt à livrer !`
+              : '⏳ En attente du paiement client avant d’envoyer le vrai site'}
+          </span>
+        </div>
+
+        <div className="text-xs text-slate-200 flex flex-wrap items-center gap-2">
+          <span>Domaine demandé par le client :</span>
+          <strong className="font-mono-tech text-emerald-300 bg-emerald-500/10 border border-emerald-400/25 px-2.5 py-1 rounded-lg">
+            {chosenDomainDisplay}
+          </strong>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="text"
+            value={liveUrl}
+            onChange={(e) => setLiveUrl(e.target.value)}
+            placeholder="Collez ici le lien du vrai site officiel (ex : https://www.entreprise.fr)"
+            className="flex-1 rounded-xl bg-[#0D111E] border border-white/15 px-3.5 py-2.5 text-xs sm:text-sm text-white"
+          />
+          <button
+            type="submit"
+            disabled={sendingLive}
+            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
+          >
+            {sendingLive ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Globe className="w-4 h-4" />
+            )}
+            <span>{order.liveUrl ? 'Mettre à jour le vrai site' : 'Envoyer le vrai site (.fr / .com)'}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* OPTIONS AVANCÉES REPLIÉES (POUR GARDER L'ÉCRAN ULTRA PROPRE) */}
+      <details className="pt-1">
+        <summary className="text-xs text-slate-400 hover:text-white cursor-pointer select-none">
+          Plus d’options (aperçu démo 48h, statut manuel, notes internes)
+        </summary>
+        <div className="pt-4 space-y-4">
+          <DemoControlPanel
+            orderId={order.id}
+            quoteId={order.quoteId}
+            projectName={order.projectName}
+            clientName={order.userName}
+            configSnapshot={order.configSnapshot}
+            demo={demo}
+            onRefreshOverview={onRefreshOverview}
+            showToast={showToast}
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Étape du projet</label>
+              <select
+                value={orderStatus}
+                onChange={(e) => setOrderStatus(e.target.value as OrderRecord['orderStatus'])}
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+              >
+                <option value="awaiting_kickoff">Demande reçue</option>
+                <option value="design">Retouche en cours</option>
+                <option value="qa_testing">Site de test envoyé</option>
+                <option value="development">Payé — Création domaine final</option>
+                <option value="completed">Terminé / Livré</option>
+                <option value="cancelled">Annulé</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Statut du règlement</label>
+              <select
+                value={paymentStatus}
+                onChange={(e) => setPaymentStatus(e.target.value as OrderRecord['paymentStatus'])}
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+              >
+                <option value="awaiting_payment">En attente de paiement</option>
+                <option value="paid">Payé / Réglé</option>
+                <option value="refunded">Remboursé</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">
+                Lien de paiement personnalisé (optionnel)
+              </label>
+              <input
+                type="url"
+                value={paymentLinkUrl}
+                onChange={(e) => setPaymentLinkUrl(e.target.value)}
+                placeholder="https://buy.stripe.com/..."
+                className="w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2 text-xs text-white"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() =>
+                onSave({
+                  orderStatus,
+                  paymentStatus,
+                  progressPercent,
+                  stagingUrl,
+                  deliveryNotes,
+                  paymentLinkUrl,
+                })
+              }
+              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Enregistrer les options manuelles</span>
+            </button>
+          </div>
+
+          {/* Internal Notes */}
+          <div className="pt-3 border-t border-white/10 space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/90">
+              Notes internes privées
+            </div>
+            {notes.map((n) => (
+              <div
+                key={n.id}
+                className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/20 text-xs text-amber-100 flex items-center justify-between"
+              >
+                <span>
+                  <strong>{n.authorName} :</strong> {n.content}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onDeleteNote(n.id)}
+                  className="text-amber-300 hover:text-white cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={noteDraft}
+                onChange={(e) => onNoteDraftChange(e.target.value)}
+                placeholder="Ajouter une note privée..."
+                className="flex-1 rounded-lg bg-[#080A12] border border-white/10 px-3 py-1.5 text-xs text-white"
+              />
+              <button
+                type="button"
+                onClick={onAddNote}
+                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer"
+              >
+                Ajouter
+              </button>
+            </div>
+          </div>
+        </div>
+      </details>
     </div>
   );
 };

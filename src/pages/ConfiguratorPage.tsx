@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowLeft,
@@ -457,6 +457,7 @@ const PREVIEWABLE_FEATURES = new Set([
 export const ConfiguratorPage: React.FC = () => {
   const { catalog, user, setUser, showToast } = usePlatform();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
 
   const [step, setStep] = useState<number>(1);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(() => {
@@ -997,7 +998,11 @@ export const ConfiguratorPage: React.FC = () => {
         config.company.companyName.trim() ||
         `Projet ${selectedSiteTypeObj.name}`;
 
-      const res = await apiRequest<{ quote: QuoteRecord; configurationId: number }>(
+      const res = await apiRequest<{
+        quote: QuoteRecord;
+        configurationId: number;
+        trackingUrl?: string;
+      }>(
         '/api/public/quote-request',
         {
           method: 'POST',
@@ -1018,8 +1023,15 @@ export const ConfiguratorPage: React.FC = () => {
 
       setLoadedConfigId(res.configurationId);
       setSubmittedQuote(res.quote);
+      showToast(
+        'Demande envoyée ! Suivez votre site de test et validez avec 👍 / 👎 sur cette page.',
+        'success'
+      );
+      if (res.trackingUrl) {
+        navigate(res.trackingUrl);
+        return;
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      showToast(`Votre demande ${res.quote.reference} a bien été enregistrée.`, 'success');
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Erreur lors de l’envoi de votre demande.',
@@ -3329,10 +3341,18 @@ export const ConfiguratorPage: React.FC = () => {
                         />
                       </div>
 
+                      <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-xs text-emerald-100 leading-relaxed">
+                        <strong>0 € maintenant — Sans engagement :</strong> Vous recevez d’abord un{' '}
+                        <strong>site de test gratuit</strong>, vous dites si c’est bon avec{' '}
+                        <strong>👍 ou 👎</strong>, et vous ne payez qu’ensuite pour choisir votre
+                        vrai domaine (<strong>.fr</strong>, <strong>.com</strong>…) et recevoir le
+                        site officiel !
+                      </div>
+
                       <button
                         type="submit"
                         disabled={submittingQuote}
-                        className="w-full py-4 px-6 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-60 text-slate-950 font-semibold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-lg transition-all cursor-pointer"
+                        className="w-full py-4 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-lg shadow-emerald-500/20 transition-all cursor-pointer"
                       >
                         {submittingQuote ? (
                           <Loader2 className="w-5 h-5 animate-spin" />
@@ -3340,9 +3360,9 @@ export const ConfiguratorPage: React.FC = () => {
                           <Send className="w-4 h-4" />
                         )}
                         <span>
-                          Demander mon devis détaillé (
+                          Envoyer ma demande & Recevoir mon site de test gratuit (estimé{' '}
                           {priceBreakdown.estimatedTotal.toLocaleString('fr-FR')}{' '}
-                          {catalog.settings.currencySymbol} HT)
+                          {catalog.settings.currencySymbol})
                         </span>
                       </button>
                     </form>
