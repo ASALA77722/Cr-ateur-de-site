@@ -11,7 +11,8 @@
     "dev": "NODE_NO_WARNINGS=1 tsx server/index.ts",
     "build": "tsc -b && vite build",
     "start": "NODE_ENV=production NODE_NO_WARNINGS=1 tsx server/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/cormorant-garamond": "^5.1.1",
