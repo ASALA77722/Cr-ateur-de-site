@@ -65,28 +65,38 @@ async function bootstrap() {
           const dataObj = (event.data as { object?: Record<string, unknown> })?.object;
           const metadata = (dataObj?.metadata as Record<string, string> | undefined) || {};
           const orderId = Number(metadata.order_id || dataObj?.client_reference_id || 0);
+          const isPaidCheckout = dataObj?.object === 'checkout.session'
+            && dataObj?.mode === 'payment'
+            && dataObj?.status === 'complete'
+            && dataObj?.payment_status === 'paid'
+            && dataObj?.currency === 'eur'
+            && Number.isSafeInteger(dataObj?.amount_total);
 
-          if (orderId > 0) {
+          if (orderId > 0 && isPaidCheckout) {
             const order = db
-              .prepare(`SELECT id, reference, user_id FROM orders WHERE id = ?`)
-              .get(orderId) as { id: number; reference: string; user_id: number } | undefined;
+              .prepare(`SELECT id, reference, user_id, amount, payment_status, stripe_session_id FROM orders WHERE id = ?`)
+              .get(orderId) as { id: number; reference: string; user_id: number; amount: number; payment_status: string; stripe_session_id: string | null } | undefined;
 
-            if (order) {
-              db.prepare(
-                `UPDATE orders SET payment_status = 'paid', order_status = CASE WHEN order_status = 'awaiting_kickoff' THEN 'discovery' ELSE order_status END, updated_at = ? WHERE id = ?`
+            if (order && order.stripe_session_id === dataObj!.id && Math.round(Number(order.amount) * 100) === dataObj!.amount_total) {
+              const updated = db.prepare(
+                `UPDATE orders SET payment_status = 'paid', order_status = CASE WHEN order_status = 'awaiting_kickoff' THEN 'discovery' ELSE order_status END, updated_at = ? WHERE id = ? AND payment_status != 'paid'`
               ).run(new Date().toISOString(), order.id);
 
-              db.prepare(
-                `UPDATE demo_sites SET status = 'permanent', updated_at = ? WHERE order_id = ?`
-              ).run(new Date().toISOString(), order.id);
+              if (Number(updated.changes) > 0) {
+                db.prepare(
+                  `UPDATE demo_sites SET status = 'permanent', updated_at = ? WHERE order_id = ?`
+                ).run(new Date().toISOString(), order.id);
 
-              logUserActivity(
-                order.user_id,
-                'payment_confirmed',
-                `Paiement Stripe confirmé pour la commande ${order.reference}`,
-                'Votre projet entre officiellement en phase de cadrage.',
-                order.reference
-              );
+                logUserActivity(
+                  order.user_id,
+                  'payment_confirmed',
+                  `Paiement Stripe confirmé pour la commande ${order.reference}`,
+                  'Votre projet entre officiellement en phase de cadrage.',
+                  order.reference
+                );
+              }
+            } else {
+              console.error(`[Stripe] Paiement reçu, mais commande/montant non concordant (commande ${orderId}).`);
             }
           }
         }
