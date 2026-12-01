@@ -24,6 +24,8 @@ const DemoSitePage = lazy(() =>
 const ProjectTrackingPage = lazy(() =>
   import('./pages/ProjectTrackingPage').then((m) => ({ default: m.ProjectTrackingPage }))
 );
+const FeaturesPage = lazy(() => import('./pages/PlatformPages').then((m) => ({ default: m.FeaturesPage })));
+const PricingPage = lazy(() => import('./pages/PlatformPages').then((m) => ({ default: m.PricingPage })));
 
 const ScrollManager: React.FC = () => {
   const { pathname, hash } = useLocation();
@@ -54,6 +56,9 @@ const AppLayout: React.FC = () => {
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/fonctionnalites" element={<FeaturesPage />} />
+            <Route path="/tarifs" element={<PricingPage />} />
+            <Route path="/solutions/:sector" element={<PricingPage />} />
             <Route path="/configurateur" element={<ConfiguratorPage />} />
             <Route path="/demo/:slug" element={<DemoSitePage />} />
             <Route path="/suivi/:token" element={<ProjectTrackingPage />} />

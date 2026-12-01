@@ -57,6 +57,12 @@ export const Footer: React.FC = () => {
                   </Link>
                 </li>
                 <li>
+                  <Link to="/fonctionnalites" className="hover:text-white transition-colors">Fonctionnalités disponibles</Link>
+                </li>
+                <li>
+                  <Link to="/tarifs" className="hover:text-white transition-colors">Tarifs et simulateur</Link>
+                </li>
+                <li>
                   <Link to="/configurateur" className="hover:text-white transition-colors">
                     Créer mon site (Configurateur)
                   </Link>

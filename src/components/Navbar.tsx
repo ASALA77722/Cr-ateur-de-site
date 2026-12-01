@@ -113,6 +113,12 @@ export const Navbar: React.FC = () => {
           ))}
         </nav>
 
+        {/* Direct public product pages */}
+        <div className="hidden xl:flex items-center gap-1">
+          <Link to="/fonctionnalites" className="px-3 py-2 rounded-lg text-[13px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.04]">Fonctionnalités</Link>
+          <Link to="/tarifs" className="px-3 py-2 rounded-lg text-[13px] font-medium text-slate-300 hover:text-white hover:bg-white/[0.04]">Tarifs</Link>
+        </div>
+
         {/* Desktop Right Actions */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           {activeSuiviUrl && !location.pathname.startsWith('/suivi/') && (
@@ -221,6 +227,8 @@ export const Navbar: React.FC = () => {
             </Link>
 
             <nav className="divide-y divide-white/[0.06] rounded-2xl bg-white/[0.02] border border-white/[0.07] overflow-hidden" aria-label="Menu mobile">
+              <Link to="/fonctionnalites" onClick={() => setMobileOpen(false)} className="w-full px-4 py-3.5 text-left text-[15px] font-medium text-slate-200 hover:text-white flex items-center justify-between">Fonctionnalités<ChevronRight className="w-4 h-4 text-slate-500" /></Link>
+              <Link to="/tarifs" onClick={() => setMobileOpen(false)} className="w-full px-4 py-3.5 text-left text-[15px] font-medium text-slate-200 hover:text-white flex items-center justify-between">Tarifs<ChevronRight className="w-4 h-4 text-slate-500" /></Link>
               {navItems.map((item) => (
                 <button
                   key={item.id}
