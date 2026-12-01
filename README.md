@@ -28,10 +28,13 @@ npm run dev
 L’application serveur et Vite servent ensemble sur le port 3000 par défaut. Vérifications :
 
 ```bash
+npm test
 npm run typecheck
 npm run build
 npm start
 ```
+
+La suite automatisée inclut actuellement des tests unitaires de signature Stripe (rotation des signatures, horodatage anti-rejeu et rejets). Elle ne remplace pas les tests d’intégration avec un compte Stripe configuré.
 
 Le build de production doit être généré avant `npm start`. La base et les téléversements sont écrits par défaut dans `data/` et `uploads/` (ignorés par Git). Les chemins peuvent être définis avec `DATA_DIR` et `UPLOADS_DIR`. En production, ces variables ne rendent pas le stockage durable à elles seules : elles doivent pointer vers un volume persistant réellement fourni et monté par l’hébergeur. Le service Render de ce dépôt est sur l’offre gratuite sans volume durable configuré; les fichiers et la base risquent donc d’être perdus lors d’un redéploiement ou redémarrage.
 
