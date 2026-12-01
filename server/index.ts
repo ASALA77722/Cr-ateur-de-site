@@ -3,15 +3,24 @@ import http from 'node:http';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { attachUser, hashPassword, verifyPassword } from './auth';
-import { db, initDatabase, logUserActivity } from './db/database';
-import { adminRouter } from './routes/adminRoutes';
-import { authRouter } from './routes/authRoutes';
-import { clientRouter } from './routes/clientRoutes';
-import { publicRouter, UPLOADS_DIR } from './routes/publicRoutes';
-import { verifyStripeWebhookSignature } from './services/stripeService';
+import { restoreRemoteState, startRemoteBackups } from './services/remoteBackupService';
 
 async function bootstrap() {
+  // Restore remote snapshots before the SQLite module opens its local file.
+  const restoreStatus = await restoreRemoteState();
+  console.info(`[Backup] Restore Supabase: ${restoreStatus}.`);
+
+  const [{ attachUser, hashPassword, verifyPassword }, database, { adminRouter }, { authRouter }, { clientRouter }, publicRoutes, { verifyStripeWebhookSignature }] = await Promise.all([
+    import('./auth'),
+    import('./db/database'),
+    import('./routes/adminRoutes'),
+    import('./routes/authRoutes'),
+    import('./routes/clientRoutes'),
+    import('./routes/publicRoutes'),
+    import('./services/stripeService'),
+  ]);
+  const { db, initDatabase, logUserActivity } = database;
+  const { publicRouter, UPLOADS_DIR } = publicRoutes;
   initDatabase();
 
   // Render environment is the only authority for the owner password; it survives disk resets.
@@ -36,6 +45,7 @@ async function bootstrap() {
     db.prepare(`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE role = 'admin')`).run();
   }
 
+  const stopRemoteBackups = startRemoteBackups(db);
   const app = express();
   app.set('trust proxy', 1);
 
@@ -108,6 +118,7 @@ async function bootstrap() {
   });
 
   const httpServer = http.createServer(app);
+  httpServer.on('close', stopRemoteBackups);
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {

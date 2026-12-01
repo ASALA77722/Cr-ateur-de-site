@@ -1,44 +1,47 @@
-# ATELIER VECTEUR — Plateforme Professionnelle de Création de Sites Internet Sur Mesure
+# ATELIER VECTEUR
 
-Plateforme commerciale complète permettant aux particuliers, entrepreneurs et entreprises de concevoir visuellement leur futur site Internet en direct, d’estimer leur budget de manière transparente, de demander un devis, de suivre la réalisation de leur projet et de commander en ligne.
+Application web existante de création de sites sur mesure, complétée par un parcours de demande de devis et de suivi de projets. Les pages publiques distinguent les fonctions effectivement présentes des modules envisagés. Le produit n'est pas encore un SaaS tout-en-un commercialisé.
 
-## Fonctionnalités principales
+## État fonctionnel
 
-- **Page d’accueil haute couture** : identité visuelle sombre et contrastée, démonstrateur interactif, avantages stratégiques, services, réalisations pré-chargeables, étapes de commande, tarification dynamique et FAQ.
-- **Configurateur interactif en 7 étapes** :
-  1. **Type de site** (10 typologies métiers : vitrine, professionnel, entreprise, portfolio, immobilier, restaurant, réservation, boutique en ligne, événementiel, personnalisé).
-  2. **Choix du design** (10 univers artistiques avec miniatures architecturales et harmonies dédiées).
-  3. **Personnalisation graphique** (5 sélecteurs de couleurs HEX, 8 typographies locales embarquées, échelle de texte, forme des boutons, arrondi des angles, espacements, style de menu).
-  4. **Structure du site** (activation des pages standards, création libre de pages personnalisées, suppression et réorganisation par glisser-déposer ou boutons tactiles).
-  5. **Fonctionnalités** (19 modules activables individuellement avec descriptions et tarification paramétrable).
-  6. **Identité de l’entreprise** (coordonnées, réseaux sociaux, téléversement réel du logo, de photos et de documents projet).
-  7. **Récapitulatif, sauvegarde & demande de devis** (estimation détaillée temps réel et envoi référencé).
-- **Prévisualisation en direct multi-supports** : mise à jour instantanée avec navigation réelle entre les pages configurées et bascule **Ordinateur / Tablette / Smartphone (iPhone)**.
-- **Espace Client sécurisé (`/espace-client`)** : inscription, connexion, modification du profil, reprise et édition des configurations sauvegardées, validation des devis, suivi jalonné de réalisation, bibliothèque documentaire et historique.
-- **Espace Administrateur privé (`/admin`)** : gestion des clients, chiffrage des devis, pilotage des commandes et de l’avancement projet, notes internes privées, édition des tarifs, des fonctionnalités, des modèles de design et des contenus du site (CMS).
-- **Architecture Stripe prête pour la production** : connecteur `Stripe Checkout` + vérification cryptographique `Stripe-Signature` sur `/api/payments/webhook` (aucun paiement fictif n’est simulé tant que les clés API ne sont pas renseignées).
+**Déjà implémenté dans ce dépôt**
+- React 19 + TypeScript + Vite côté navigateur; Express 4 et SQLite (`node:sqlite`) côté serveur (Node.js >= 22.5 requis).
+- Site vitrine, démonstrations de modèles et configurateur multi-étapes avec aperçu responsive, champs de brief, prix estimé et envoi de demande.
+- Comptes client et espace de suivi pour configurations, devis, commandes et activités; console d’administration protégée par rôle pour le catalogue et les projets.
+- Téléversement de documents avec limites de taille/extensions; journalisation métier dans SQLite.
+- Connecteur Stripe Checkout et endpoint de webhook signé préparés. Ils ne sont utilisables qu’après configuration et test avec les clés correspondantes.
+- Nouvelles pages `/fonctionnalites`, `/tarifs` et `/solutions/:sector`, avec état explicite des modules absents et simulateur d’hypothèses côté navigateur.
 
-## Démarrage
+**Pas fourni/activé par défaut**
+Abonnements SaaS, CRM, comptabilité/facturation conforme, outils IA, boutique, réservation, éditeur graphique/export, marketplace, affiliations, commissions, notifications email et hébergement/publication des sites clients. Les tarifs SaaS sont indiqués comme hypothèses non achetables; le simulateur n’est ni une prévision ni un tableau financier connecté à des transactions.
+
+## Installation et développement
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Build et exécution en production :
+L’application serveur et Vite servent ensemble sur le port 3000 par défaut. Vérifications :
 
 ```bash
+npm run typecheck
 npm run build
 npm start
 ```
 
-## Paramétrage Administrateur & Intégrations externes
+Le build de production doit être généré avant `npm start`. La base et les téléversements sont écrits par défaut dans `data/` et `uploads/` (ignorés par Git). Les chemins peuvent être définis avec `DATA_DIR` et `UPLOADS_DIR`. En production, ces variables ne rendent pas le stockage durable à elles seules : elles doivent pointer vers un volume persistant réellement fourni et monté par l’hébergeur. Le service Render de ce dépôt est sur l’offre gratuite sans volume durable configuré; les fichiers et la base risquent donc d’être perdus lors d’un redéploiement ou redémarrage.
 
-1. **Initialisation du compte Administrateur** :
-   - Au premier lancement, rendez-vous sur `/admin` pour créer votre compte administrateur principal via l’assistant sécurisé de première installation (qui se verrouille automatiquement dès la création), **ou** définissez `ADMIN_EMAIL` et `ADMIN_PASSWORD` dans votre environnement avant le démarrage.
-2. **Activation des paiements en ligne Stripe** (optionnel) :
-   - Copiez `.env.example` vers `.env` et renseignez :
-     - `STRIPE_SECRET_KEY=sk_live_...` (ou `sk_test_...`)
-     - `STRIPE_PUBLISHABLE_KEY=pk_live_...`
-     - `STRIPE_WEBHOOK_SECRET=whsec_...` (pointant vers `https://votre-domaine.fr/api/payments/webhook` pour l’événement `checkout.session.completed`)
-     - `PUBLIC_BASE_URL=https://votre-domaine.fr`
+Une sauvegarde optionnelle vers un bucket **privé** Supabase Storage est préparée : définir `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans les secrets serveur (jamais dans Git ou le navigateur). Le serveur vérifie/crée un bucket privé, restaure le dernier snapshot SQLite et les fichiers au démarrage, puis sauvegarde la base périodiquement (intervalle d’une minute) et les fichiers modifiés. Sans ces variables, aucune sauvegarde distante n’est faite. Ce mécanisme est une sauvegarde avec une fenêtre de perte pouvant aller jusqu’à environ une minute et dépend des quotas, de la disponibilité et des politiques de rétention du fournisseur; ce n’est pas une base de données distante active ni une garantie sans perte. Tester la restauration et conserver une copie indépendante avant d’y mettre des données de production.
+
+## Configuration opérationnelle
+
+Copier `.env.example` dans un fichier local `.env` (non versionné) ou utiliser les variables secrètes de l’hébergeur. Définir une adresse administrateur et un mot de passe unique d’au moins 12 caractères via `ADMIN_EMAIL` et `ADMIN_PASSWORD`. Ne pas mettre de secret dans le navigateur ni dans le dépôt.
+
+Stripe est optionnel. Configurer `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` et `PUBLIC_BASE_URL`, puis valider les parcours en mode test, les événements de webhook et les remboursements avant une mise en production. Sans secrets, aucun encaissement n’est supposé disponible. Aucun service payant n’est requis pour le développement local.
+
+Les prix des prestations sont centralisés dans `shared/defaults.ts` pour les valeurs initiales et modifiables via l’administration. Une base déjà initialisée conserve son catalogue en base; les valeurs par défaut modifiées ne remplacent pas automatiquement ses prix existants. Dans ce cas, modifier les prix depuis la console administrateur.
+
+## Limites avant commercialisation
+
+L’application nécessite encore un audit de sécurité et juridique avant d’y traiter des données clients en production. En particulier: stockage de fichiers local, politique de rétention/suppression et export RGPD à finaliser, récupération de mot de passe absente, notifications externes conditionnelles, politique/mentions légales à compléter avec les véritables informations de l’éditeur. Les prestations, délais, domaine, hébergement et obligations comptables doivent être confirmés par contrat. Ne pas présenter les estimations du configurateur comme des devis fermes.
