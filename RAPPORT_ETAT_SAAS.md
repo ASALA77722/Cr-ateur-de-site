@@ -28,7 +28,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 ### Vue financière administrateur
 - Agrégats calculés à partir du statut des commandes : encaissé, en attente, remboursements enregistrés et commandes payées. Le solde affiché déduit les remboursements enregistrés avant les dépenses saisies.
 - Saisie manuelle et suppression de dépenses, stockées en centimes dans SQLite.
-- L’interface qualifie le solde « après dépenses saisies » de montant brut, et avertit que frais non saisis, taxes, charges et revenus SaaS ne sont pas pris en compte. Ce n’est ni un compte de résultat ni un outil de comptabilité.
+- L’interface qualifie le solde « après dépenses saisies » de montant brut, et avertit que frais non saisis, taxes, charges et revenus SaaS ne sont pas pris en compte. Les remboursements sont suivis au niveau du statut complet de la commande (pas de remboursement partiel chiffré). Ce n’est ni un compte de résultat ni un outil de comptabilité.
 
 ### Export des données personnelles
 - Endpoint authentifié fournissant un JSON de profil, configurations, devis, commandes, contacts CRM et historique.
@@ -40,7 +40,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 - Webhook Stripe : signature vérifiée, tolérance anti-rejeu de cinq minutes, prise en charge des signatures `v1` multiples lors d’une rotation de clé.
 - Une commande n’est marquée payée que si Stripe indique une session Checkout achevée et payée en EUR, avec l’identifiant de session enregistré et le montant exact attendu. L’écriture est idempotente pour les retries.
 - Après changement de mot de passe client, les autres sessions sont révoquées et la session courante conservée.
-- Cinq tests unitaires permanents couvrent les signatures webhook et le limiteur d’IP; exécutés dans la CI.
+- Sept tests unitaires permanents couvrent les signatures webhook, le limiteur d’IP et le calcul du solde financier enregistré; exécutés dans la CI.
 
 ### Documentation et honnêteté produit
 - README et rapport explicitent la séparation entre serveur et GitHub Pages, les dépendances de déploiement, les limites de la version statique et les modules non activés.
@@ -49,7 +49,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 ## 3. Vérifications réellement exécutées
 
 Réussis sur le code livré :
-- `npm test` : 5 tests unitaires (3 cas de signature Stripe, 2 cas du limiteur d’IP).
+- `npm test` : 7 tests unitaires (3 cas de signature Stripe, 2 cas du limiteur d’IP, 2 cas de calcul financier).
 - `npm run typecheck`.
 - `npm run build` (bundle serveur et interface).
 - `GITHUB_PAGES=true VITE_STATIC_HOST=true npm run build`.
