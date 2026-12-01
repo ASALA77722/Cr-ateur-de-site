@@ -155,7 +155,7 @@ clientRouter.get('/privacy/export', requireAuth, (req, res) => {
   const configurations = db.prepare(`SELECT id, name, status, data_json, estimated_total AS estimatedTotal, recommended_tier AS recommendedTier, created_at AS createdAt, updated_at AS updatedAt FROM configurations WHERE user_id = ? ORDER BY created_at`).all(userId) as unknown as Array<Record<string, unknown> & { data_json: string }>;
   const quotes = db.prepare(`SELECT reference, project_name AS projectName, config_snapshot_json, estimated_total AS estimatedTotal, final_price AS finalPrice, client_message AS clientMessage, desired_deadline AS desiredDeadline, admin_proposal_note AS proposalNote, status, created_at AS createdAt, updated_at AS updatedAt FROM quotes WHERE user_id = ? ORDER BY created_at`).all(userId) as unknown as Array<Record<string, unknown> & { config_snapshot_json: string }>;
   const orders = db.prepare(`SELECT reference, project_name AS projectName, config_snapshot_json, amount, order_status AS status, payment_status AS paymentStatus, progress_percent AS progressPercent, staging_url AS stagingUrl, delivery_notes AS deliveryNotes, created_at AS createdAt, updated_at AS updatedAt FROM orders WHERE user_id = ? ORDER BY created_at`).all(userId) as unknown as Array<Record<string, unknown> & { config_snapshot_json: string }>;
-  const contacts = db.prepare(`SELECT name, company, email, phone, status, notes, created_at AS createdAt, updated_at AS updatedAt FROM crm_contacts WHERE user_id = ? ORDER BY created_at`).all(userId);
+  const contacts = db.prepare(`SELECT name, company, email, phone, status, lead_source AS leadSource, next_follow_up AS nextFollowUp, notes, created_at AS createdAt, updated_at AS updatedAt FROM crm_contacts WHERE user_id = ? ORDER BY created_at`).all(userId);
   const activity = db.prepare(`SELECT action_type AS action, title, details, entity_ref AS reference, created_at AS createdAt FROM activity_logs WHERE user_id = ? ORDER BY created_at`).all(userId);
   const data = {
     format: 'Atelier Vecteur — export des données personnelles',
@@ -223,13 +223,15 @@ clientRouter.get('/dashboard', requireAuth, async (req, res) => {
 
 type CrmContactRow = {
   id: number; user_id: number; name: string; company: string; email: string;
-  phone: string; status: CrmContactStatus; notes: string; created_at: string; updated_at: string;
+  phone: string; status: CrmContactStatus; lead_source: string; next_follow_up: string;
+  notes: string; created_at: string; updated_at: string;
 };
 
 function mapCrmContact(row: CrmContactRow): CrmContact {
   return {
     id: row.id, userId: row.user_id, name: row.name, company: row.company,
-    email: row.email, phone: row.phone, status: row.status, notes: row.notes,
+    email: row.email, phone: row.phone, status: row.status, leadSource: row.lead_source,
+    nextFollowUp: row.next_follow_up, notes: row.notes,
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
 }
@@ -240,18 +242,26 @@ function parseCrmContact(body: Record<string, unknown>): Omit<CrmContact, 'id' |
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+  const leadSource = typeof body.leadSource === 'string' ? body.leadSource.trim() : '';
+  const nextFollowUp = typeof body.nextFollowUp === 'string' ? body.nextFollowUp.trim() : '';
   const status = body.status;
   if (name.length < 2 || name.length > 120) throw new Error('Le nom doit contenir entre 2 et 120 caractères.');
-  if (company.length > 160 || email.length > 254 || phone.length > 40 || notes.length > 4000) {
+  if (company.length > 160 || email.length > 254 || phone.length > 40 || notes.length > 4000 || leadSource.length > 100) {
     throw new Error('Un champ dépasse la longueur maximale autorisée.');
   }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Adresse e-mail invalide.');
+  if (nextFollowUp) {
+    const parsedFollowUp = new Date(`${nextFollowUp}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextFollowUp) || Number.isNaN(parsedFollowUp.getTime()) || parsedFollowUp.toISOString().slice(0, 10) !== nextFollowUp) {
+      throw new Error('Date de suivi invalide.');
+    }
+  }
   if (status !== 'prospect' && status !== 'client' && status !== 'inactive') throw new Error('Statut de contact invalide.');
-  return { name, company, email, phone, notes, status };
+  return { name, company, email, phone, notes, status, leadSource, nextFollowUp };
 }
 
 clientRouter.get('/crm/contacts', requireAuth, (req, res) => {
-  const rows = db.prepare(`SELECT * FROM crm_contacts WHERE user_id = ? ORDER BY updated_at DESC, id DESC`)
+  const rows = db.prepare(`SELECT * FROM crm_contacts WHERE user_id = ? ORDER BY CASE WHEN next_follow_up = '' THEN 1 ELSE 0 END, next_follow_up ASC, updated_at DESC, id DESC`)
     .all(req.user!.id) as CrmContactRow[];
   res.json({ contacts: rows.map(mapCrmContact) });
 });
@@ -261,9 +271,9 @@ clientRouter.post('/crm/contacts', requireAuth, (req, res) => {
   try { contact = parseCrmContact(req.body || {}); }
   catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Contact invalide.' }); return; }
   const now = new Date().toISOString();
-  const result = db.prepare(`INSERT INTO crm_contacts (user_id, name, company, email, phone, status, notes, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(req.user!.id, contact.name, contact.company, contact.email, contact.phone, contact.status, contact.notes, now, now);
+  const result = db.prepare(`INSERT INTO crm_contacts (user_id, name, company, email, phone, status, lead_source, next_follow_up, notes, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(req.user!.id, contact.name, contact.company, contact.email, contact.phone, contact.status, contact.leadSource, contact.nextFollowUp, contact.notes, now, now);
   logUserActivity(req.user!.id, 'crm_contact_created', `Contact ajouté : ${contact.name}`, contact.company);
   const row = db.prepare(`SELECT * FROM crm_contacts WHERE id = ? AND user_id = ?`).get(Number(result.lastInsertRowid), req.user!.id) as CrmContactRow;
   res.status(201).json({ contact: mapCrmContact(row) });
@@ -278,8 +288,8 @@ clientRouter.put('/crm/contacts/:id', requireAuth, (req, res) => {
   try { contact = parseCrmContact(req.body || {}); }
   catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Contact invalide.' }); return; }
   const now = new Date().toISOString();
-  db.prepare(`UPDATE crm_contacts SET name = ?, company = ?, email = ?, phone = ?, status = ?, notes = ?, updated_at = ? WHERE id = ? AND user_id = ?`)
-    .run(contact.name, contact.company, contact.email, contact.phone, contact.status, contact.notes, now, id, req.user!.id);
+  db.prepare(`UPDATE crm_contacts SET name = ?, company = ?, email = ?, phone = ?, status = ?, lead_source = ?, next_follow_up = ?, notes = ?, updated_at = ? WHERE id = ? AND user_id = ?`)
+    .run(contact.name, contact.company, contact.email, contact.phone, contact.status, contact.leadSource, contact.nextFollowUp, contact.notes, now, id, req.user!.id);
   logUserActivity(req.user!.id, 'crm_contact_updated', `Contact modifié : ${contact.name}`, contact.company);
   const row = db.prepare(`SELECT * FROM crm_contacts WHERE id = ? AND user_id = ?`).get(id, req.user!.id) as CrmContactRow;
   res.json({ contact: mapCrmContact(row) });
