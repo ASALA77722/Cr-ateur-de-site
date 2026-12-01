@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import { hashPassword } from '../auth';
+import { rateLimitByIp } from '../rateLimit';
 import {
   db,
   getDemoSiteBySlug,
@@ -86,6 +87,7 @@ const upload = multer({
 });
 
 export const publicRouter = Router();
+const limitUploads = rateLimitByIp({ limit: 6, windowMs: 30 * 60 * 1000, message: 'Trop de téléversements. Réessayez dans 30 minutes.' });
 
 publicRouter.get('/catalog', (_req, res) => {
   const stripe = getStripeStatus();
@@ -121,7 +123,7 @@ publicRouter.get('/catalog', (_req, res) => {
   res.json(payload);
 });
 
-publicRouter.post('/uploads', (req, res) => {
+publicRouter.post('/uploads', limitUploads, (req, res) => {
   upload.array('files', 8)(req, res, (err) => {
     if (err) {
       res.status(400).json({
