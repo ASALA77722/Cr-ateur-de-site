@@ -1118,7 +1118,7 @@ export const ClientPortalPage: React.FC = () => {
               </button>
               <div className="pt-4 mt-2 border-t border-white/10 space-y-2">
                 <h3 className="text-sm font-semibold text-white">Confidentialité et données</h3>
-                <p className="text-xs leading-relaxed text-slate-400">Téléchargez une copie JSON des données de compte, configurations, devis, commandes, contacts CRM et activités actuellement enregistrées. Les fichiers téléversés ne sont pas inclus.</p>
+                <p className="text-xs leading-relaxed text-slate-400">Téléchargez une copie JSON des données de compte, configurations, devis, commandes, contacts CRM et activités actuellement enregistrées. Les binaires des fichiers téléversés ne sont pas inclus; leurs métadonnées/références peuvent apparaître.</p>
                 <button type="button" onClick={() => void handleExportPersonalData()} disabled={exportingData || IS_STATIC_HOST} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-slate-200 hover:bg-white/[.05] disabled:opacity-50 inline-flex items-center gap-2">
                   {exportingData ? <Loader2 className="w-4 h-4 animate-spin"/> : <Download className="w-4 h-4"/>}
                   {IS_STATIC_HOST ? 'Export indisponible sur cette version' : 'Télécharger mes données'}

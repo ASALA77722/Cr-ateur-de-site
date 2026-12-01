@@ -166,7 +166,7 @@ clientRouter.get('/privacy/export', requireAuth, (req, res) => {
     orders: orders.map(({ config_snapshot_json, ...row }) => ({ ...row, configurationSnapshot: JSON.parse(config_snapshot_json) })),
     crmContacts: contacts,
     activityHistory: activity,
-    note: 'Cet export couvre les données applicatives présentes dans le compte. Les fichiers téléversés sont fournis séparément et ne sont pas inclus dans ce JSON.',
+    note: 'Cet export couvre les données applicatives présentes dans le compte. Les binaires des fichiers téléversés ne sont pas inclus; leurs métadonnées et références présentes dans les configurations peuvent apparaître.',
   };
   logUserActivity(userId, 'personal_data_exported', 'Export de mes données personnelles', 'Export JSON du compte demandé.');
   res.setHeader('Content-Disposition', `attachment; filename="atelier-vecteur-donnees-${new Date().toISOString().slice(0, 10)}.json"`);
