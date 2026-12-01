@@ -196,6 +196,18 @@ export function initDatabase(): void {
 
     CREATE INDEX IF NOT EXISTS idx_project_tasks_order_due ON project_tasks(order_id, due_date, status);
 
+    CREATE TABLE IF NOT EXISTS consultation_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      requested_at TEXT NOT NULL,
+      message TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'reviewed', 'declined')),
+      admin_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_consultation_requests_user_date ON consultation_requests(user_id, requested_at);
+
     CREATE TABLE IF NOT EXISTS internal_notes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       entity_type TEXT NOT NULL CHECK (entity_type IN ('quote', 'order', 'client')),

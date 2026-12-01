@@ -75,7 +75,8 @@ Le travail livré ne constitue pas un SaaS complet. Restent notamment à dévelo
 - vraie boutique e-commerce et réservations, catalogue et commandes dédiés pour les sites créés;
 - éditeur graphique et export de créations;
 - marketplace, partenaires vérifiés, affiliations et calcul des commissions;
-- pipeline commercial CRM avancé, automations et relances;
+- demandes de rendez-vous de consultation : formulaire authentifié client, échéance future limitée à 60 jours, suivi de réponse dans le portail et examen admin. Cela ne réserve aucun créneau dans un agenda externe; le rendez-vous n’est jamais confirmé automatiquement;
+- pipeline commercial CRM avancé et automatisations; les relances restent manuelles;
 - publication/hébergement effectifs des sites clients et gestion de domaines;
 - workflow de suppression/anonymisation et rétention des données, récupération de mot de passe, export des fichiers;
 - paramétrage de production des prestataires externes et preuve de tests en environnement de test/production.

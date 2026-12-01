@@ -58,6 +58,41 @@ after(async () => {
   fs.rmSync(testDataDir, { recursive: true, force: true });
 });
 
+test('consultation requests stay pending until reviewed and are scoped to the client', async () => {
+  const past = await fetch(`${base}/api/client/consultation-requests`, {
+    method: 'POST', headers: { cookie: clientCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ requestedAt: new Date(Date.now() - 60000).toISOString(), message: 'Test' }),
+  });
+  assert.equal(past.status, 400);
+
+  const requestedAt = new Date(Date.now() + 3 * 60 * 60 * 1000).toISOString();
+  const create = await fetch(`${base}/api/client/consultation-requests`, {
+    method: 'POST', headers: { cookie: clientCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ requestedAt, message: 'Échange sur mon site' }),
+  });
+  assert.equal(create.status, 201);
+  const created = await create.json() as { request: { id: number; status: string } };
+  assert.equal(created.request.status, 'pending');
+
+  const dashboardResponse = await fetch(`${base}/api/client/dashboard`, { headers: { cookie: clientCookie } });
+  const dashboard = await dashboardResponse.json() as { consultationRequests: Array<{ id: number; status: string; adminNote: string }> };
+  assert.equal(dashboard.consultationRequests.length, 1);
+  assert.equal(dashboard.consultationRequests[0].status, 'pending');
+
+  const adminListResponse = await fetch(`${base}/api/admin/consultation-requests`, { headers: { cookie: adminCookie } });
+  const adminList = await adminListResponse.json() as { requests: Array<{ id: number }> };
+  assert.equal(adminList.requests[0].id, created.request.id);
+  const reviewed = await fetch(`${base}/api/admin/consultation-requests/${created.request.id}`, {
+    method: 'PUT', headers: { cookie: adminCookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ status: 'reviewed', adminNote: 'Merci, nous allons vous répondre.' }),
+  });
+  assert.equal(reviewed.status, 200);
+  const updatedDashboardResponse = await fetch(`${base}/api/client/dashboard`, { headers: { cookie: clientCookie } });
+  const updatedDashboard = await updatedDashboardResponse.json() as { consultationRequests: Array<{ status: string; adminNote: string }> };
+  assert.equal(updatedDashboard.consultationRequests[0].status, 'reviewed');
+  assert.equal(updatedDashboard.consultationRequests[0].adminNote, 'Merci, nous allons vous répondre.');
+});
+
 test('admin tasks can be shared explicitly and are isolated to the related client', async () => {
   const denied = await fetch(`${base}/api/admin/project-tasks`);
   assert.equal(denied.status, 401);

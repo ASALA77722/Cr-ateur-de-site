@@ -405,6 +405,15 @@ export interface OrderRecord {
 
 export type ProjectTaskStatus = 'todo' | 'in_progress' | 'done';
 
+export interface ConsultationRequest {
+  id: number;
+  requestedAt: string;
+  message: string;
+  status: 'pending' | 'reviewed' | 'declined';
+  adminNote: string;
+  createdAt: string;
+}
+
 export interface ProjectTask {
   id: number;
   orderId: number;

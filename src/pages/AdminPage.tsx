@@ -52,6 +52,7 @@ import type {
   PlatformExpense,
   ProjectTask,
   ProjectTaskStatus,
+  ConsultationRequest,
   SiteTypeId,
   DesignStyleId,
   UserProfile,
@@ -117,6 +118,7 @@ export const AdminPage: React.FC = () => {
   const [financeLoading, setFinanceLoading] = useState(false);
   const [financeExporting, setFinanceExporting] = useState(false);
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
+  const [consultationRequests, setConsultationRequests] = useState<(ConsultationRequest & { clientName: string; clientEmail: string })[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
   const [taskSaving, setTaskSaving] = useState(false);
   const [taskForm, setTaskForm] = useState({ orderId: '', title: '', description: '', dueDate: '', visibleToClient: false });
@@ -227,6 +229,22 @@ export const AdminPage: React.FC = () => {
     }
   }, [showToast]);
 
+  const loadConsultationRequests = useCallback(async () => {
+    try {
+      const result = await apiRequest<{ requests: Array<ConsultationRequest & { clientName: string; clientEmail: string }> }>('/api/admin/consultation-requests');
+      setConsultationRequests(result.requests);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Chargement des demandes de rendez-vous impossible.', 'error');
+    }
+  }, [showToast]);
+
+  const updateConsultationRequest = async (item: ConsultationRequest, status: ConsultationRequest['status']) => {
+    try {
+      await apiRequest(`/api/admin/consultation-requests/${item.id}`, { method: 'PUT', body: JSON.stringify({ status, adminNote: item.adminNote }) });
+      await loadConsultationRequests();
+    } catch (err) { showToast(err instanceof Error ? err.message : 'Mise à jour impossible.', 'error'); }
+  };
+
   const loadProjectTasks = useCallback(async () => {
     setTasksLoading(true);
     try {
@@ -242,7 +260,8 @@ export const AdminPage: React.FC = () => {
   useEffect(() => {
     if (user?.role === 'admin' && tab === 'finances') void loadFinances();
     if (user?.role === 'admin' && tab === 'tasks') void loadProjectTasks();
-  }, [user, tab, loadFinances, loadProjectTasks]);
+    if (user?.role === 'admin' && tab === 'dashboard') void loadConsultationRequests();
+  }, [user, tab, loadFinances, loadProjectTasks, loadConsultationRequests]);
 
   const handleCreateProjectTask = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -768,6 +787,10 @@ export const AdminPage: React.FC = () => {
           {/* 1. VUE D'ENSEMBLE */}
           {tab === 'dashboard' && overview && (
             <div className="space-y-8">
+              <section className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-5 space-y-4">
+                <div><h2 className="font-display text-lg font-bold text-white">Demandes d’échange ({consultationRequests.length})</h2><p className="mt-1 text-xs text-slate-500">Une demande n’est pas une réservation confirmée. Contactez la personne pour convenir du créneau; l’état « examinée » ne bloque aucun agenda.</p></div>
+                {consultationRequests.length===0?<p className="text-sm text-slate-500">Aucune demande reçue.</p>:consultationRequests.map(item=><article key={item.id} className="rounded-xl border border-white/10 bg-black/20 p-4"><div className="flex flex-wrap justify-between gap-2"><div><strong className="text-sm text-white">{item.clientName}</strong><span className="ml-2 text-xs text-slate-400">{item.clientEmail}</span><p className="mt-1 text-xs text-indigo-200">Souhait : {new Date(item.requestedAt).toLocaleString('fr-FR')}</p></div><span className="text-xs text-slate-400">{item.status==='pending'?'À examiner':item.status==='reviewed'?'Examinée':'Refusée'}</span></div>{item.message&&<p className="mt-2 text-sm text-slate-300">{item.message}</p>}<div className="mt-3 flex flex-col sm:flex-row gap-2"><input aria-label="Note de réponse au client" maxLength={1000} value={item.adminNote} onChange={e=>setConsultationRequests(rows=>rows.map(row=>row.id===item.id?{...row,adminNote:e.target.value}:row))} placeholder="Message au client" className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#080A12] px-3 py-2 text-xs text-white"/><button type="button" onClick={()=>void updateConsultationRequest(item,'reviewed')} className="rounded-lg border border-emerald-400/20 px-3 py-2 text-xs text-emerald-200">Marquer examinée</button><button type="button" onClick={()=>void updateConsultationRequest(item,'declined')} className="rounded-lg border border-rose-400/20 px-3 py-2 text-xs text-rose-200">Refuser</button></div></article>)}
+              </section>
               <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
                 {[
                   { label: 'Comptes enregistrés', val: overview.clients.length },

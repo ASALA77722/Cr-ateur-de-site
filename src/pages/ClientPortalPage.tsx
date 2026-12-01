@@ -31,6 +31,7 @@ import {
 import { SITE_TYPES } from '../../shared/defaults';
 import type {
   ActivityHistoryItem,
+  ConsultationRequest,
   CrmContact,
   CrmContactStatus,
   ProjectTask,
@@ -75,6 +76,10 @@ export const ClientPortalPage: React.FC = () => {
   const [quotes, setQuotes] = useState<QuoteRecord[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [clientProjectTasks, setClientProjectTasks] = useState<ProjectTask[]>([]);
+  const [consultationRequests, setConsultationRequests] = useState<ConsultationRequest[]>([]);
+  const [consultationDate, setConsultationDate] = useState('');
+  const [consultationMessage, setConsultationMessage] = useState('');
+  const [consultationSaving, setConsultationSaving] = useState(false);
   const [history, setHistory] = useState<ActivityHistoryItem[]>([]);
   const [fetching, setFetching] = useState(true);
   const [crmContacts, setCrmContacts] = useState<CrmContact[]>([]);
@@ -104,6 +109,26 @@ export const ClientPortalPage: React.FC = () => {
   const [savingProfile, setSavingProfile] = useState(false);
   const [exportingData, setExportingData] = useState(false);
 
+  const submitConsultationRequest = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!consultationDate || consultationSaving) return;
+    setConsultationSaving(true);
+    try {
+      await apiRequest('/api/client/consultation-requests', {
+        method: 'POST',
+        body: JSON.stringify({ requestedAt: new Date(consultationDate).toISOString(), message: consultationMessage }),
+      });
+      setConsultationDate('');
+      setConsultationMessage('');
+      showToast('Demande envoyée. Le créneau reste à confirmer par l’équipe.', 'success');
+      await loadDashboard();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Impossible d’envoyer la demande.', 'error');
+    } finally {
+      setConsultationSaving(false);
+    }
+  };
+
   const loadDashboard = useCallback(async () => {
     setFetching(true);
     try {
@@ -113,11 +138,13 @@ export const ClientPortalPage: React.FC = () => {
         orders: OrderRecord[];
         history: ActivityHistoryItem[];
         projectTasks: ProjectTask[];
+        consultationRequests: ConsultationRequest[];
       }>('/api/client/dashboard');
       setConfigurations(data.configurations);
       setQuotes(data.quotes);
       setOrders(data.orders);
       setClientProjectTasks(data.projectTasks || []);
+      setConsultationRequests(data.consultationRequests || []);
       setHistory(data.history);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur chargement espace client.', 'error');
@@ -489,6 +516,16 @@ export const ClientPortalPage: React.FC = () => {
                   </div>
                 ))}
               </div>
+
+              <section className="rounded-2xl border border-indigo-400/20 bg-indigo-400/[.04] p-5 sm:p-6 space-y-4">
+                <div><h2 className="font-display text-lg font-bold text-white">Demander un échange sur votre projet</h2><p className="mt-1 text-sm text-slate-400">Choisissez une date et une heure souhaitées. Il s’agit d’une demande, pas d’un rendez-vous confirmé; l’équipe vous répondra dans cet espace.</p></div>
+                <form onSubmit={submitConsultationRequest} className="grid sm:grid-cols-[1fr_1.5fr_auto] gap-3 items-end">
+                  <label className="text-xs text-slate-300">Date et heure souhaitées<input type="datetime-local" required value={consultationDate} onChange={e=>setConsultationDate(e.target.value)} min={new Date(Date.now()+60*60*1000).toISOString().slice(0,16)} max={new Date(Date.now()+60*24*60*60*1000).toISOString().slice(0,16)} className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#080A12] p-2.5 text-sm text-white"/></label>
+                  <label className="text-xs text-slate-300">Sujet ou contexte (facultatif)<input maxLength={1000} value={consultationMessage} onChange={e=>setConsultationMessage(e.target.value)} placeholder="Quelques mots sur le projet" className="mt-1.5 w-full rounded-lg border border-white/15 bg-[#080A12] p-2.5 text-sm text-white"/></label>
+                  <button disabled={consultationSaving || IS_STATIC_HOST} className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{consultationSaving?'Envoi…':'Envoyer la demande'}</button>
+                </form>
+                {consultationRequests.length>0&&<ul className="space-y-2">{consultationRequests.map(request=><li key={request.id} className="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-300"><strong className="text-white">{new Date(request.requestedAt).toLocaleString('fr-FR')}</strong> · {request.status==='pending'?'En attente de réponse':request.status==='reviewed'?'Demande examinée':'Demande refusée'}{request.message&&<span className="block mt-1 text-slate-400">{request.message}</span>}{request.adminNote&&<span className="block mt-1 text-indigo-200">Réponse : {request.adminNote}</span>}</li>)}</ul>}
+              </section>
 
               {/* Suivi de réalisation des projets commandés */}
               <div className="space-y-4">
