@@ -41,7 +41,7 @@ Une sauvegarde optionnelle vers un bucket **privé** Supabase Storage est prépa
 
 Copier `.env.example` dans un fichier local `.env` (non versionné) ou utiliser les variables secrètes de l’hébergeur. Définir une adresse administrateur et un mot de passe unique d’au moins 12 caractères via `ADMIN_EMAIL` et `ADMIN_PASSWORD`. Ne pas mettre de secret dans le navigateur ni dans le dépôt.
 
-Stripe est optionnel. Configurer `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` et `PUBLIC_BASE_URL`, puis valider les parcours en mode test, les événements de webhook et les remboursements avant une mise en production. Sans secrets, aucun encaissement n’est supposé disponible. Aucun service payant n’est requis pour le développement local.
+Stripe est optionnel. Configurer `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` et `PUBLIC_BASE_URL`, puis valider les parcours en mode test, les événements de webhook et les remboursements avant une mise en production. Le webhook vérifie la signature avec fenêtre anti-rejeu de cinq minutes, l’état payé, devise, montant et identifiant de session rattaché à la commande; ceci ne remplace pas un test de bout en bout en environnement Stripe. Sans secrets, aucun encaissement n’est supposé disponible. Aucun service payant n’est requis pour le développement local.
 
 Les prix des prestations sont centralisés dans `shared/defaults.ts` pour les valeurs initiales et modifiables via l’administration. Une base déjà initialisée conserve son catalogue en base; les valeurs par défaut modifiées ne remplacent pas automatiquement ses prix existants. Dans ce cas, modifier les prix depuis la console administrateur.
 

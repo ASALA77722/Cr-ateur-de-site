@@ -140,30 +140,36 @@ export function verifyStripeWebhookSignature(
     throw new Error('En-tête Stripe-Signature manquant.');
   }
 
-  const parts = Object.fromEntries(
-    signatureHeader.split(',').map((item) => {
-      const [k, v] = item.split('=');
-      return [k, v];
-    })
-  );
-
-  const timestamp = parts.t;
-  const signature = parts.v1;
-  if (!timestamp || !signature) {
+  const values = new Map<string, string[]>();
+  for (const part of signatureHeader.split(',')) {
+    const separator = part.indexOf('=');
+    if (separator < 1) continue;
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    values.set(key, [...(values.get(key) || []), value]);
+  }
+  const timestamp = values.get('t')?.[0];
+  const signatures = values.get('v1') || [];
+  const timestampSeconds = Number(timestamp);
+  if (!timestamp || !Number.isSafeInteger(timestampSeconds) || signatures.length === 0) {
     throw new Error('Format Stripe-Signature invalide.');
+  }
+  // Stripe signs the timestamp into the payload; reject stale signatures to limit replay.
+  if (Math.abs(Math.floor(Date.now() / 1000) - timestampSeconds) > 300) {
+    throw new Error('Signature webhook Stripe expirée.');
   }
 
   const signedPayload = `${timestamp}.${rawBody.toString('utf8')}`;
   const expectedSig = crypto
     .createHmac('sha256', webhookSecret)
     .update(signedPayload, 'utf8')
-    .digest('hex');
-
-  const sigBuf = Buffer.from(signature, 'hex');
-  const expBuf = Buffer.from(expectedSig, 'hex');
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    throw new Error('Signature webhook Stripe invalide.');
-  }
+    .digest();
+  const signatureValid = signatures.some((signature) => {
+    if (!/^[a-f0-9]{64}$/i.test(signature)) return false;
+    const sigBuf = Buffer.from(signature, 'hex');
+    return sigBuf.length === expectedSig.length && crypto.timingSafeEqual(sigBuf, expectedSig);
+  });
+  if (!signatureValid) throw new Error('Signature webhook Stripe invalide.');
 
   return JSON.parse(rawBody.toString('utf8')) as Record<string, unknown>;
 }
