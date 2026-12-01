@@ -30,7 +30,9 @@ npm run build
 npm start
 ```
 
-Le build de production doit être généré avant `npm start`. La base et les téléversements sont écrits par défaut dans `data/` et `uploads/` (ignorés par Git). Les chemins peuvent être définis avec `DATA_DIR` et `UPLOADS_DIR`. En production, ces variables ne rendent pas le stockage durable à elles seules : elles doivent pointer vers un volume persistant réellement fourni et monté par l’hébergeur. Le service Render de ce dépôt est sur l’offre gratuite sans volume durable configuré; les fichiers et la base risquent donc d’être perdus lors d’un redéploiement ou redémarrage. N’y conservez pas de données clients tant qu’une solution durable et une sauvegarde ne sont pas mises en place.
+Le build de production doit être généré avant `npm start`. La base et les téléversements sont écrits par défaut dans `data/` et `uploads/` (ignorés par Git). Les chemins peuvent être définis avec `DATA_DIR` et `UPLOADS_DIR`. En production, ces variables ne rendent pas le stockage durable à elles seules : elles doivent pointer vers un volume persistant réellement fourni et monté par l’hébergeur. Le service Render de ce dépôt est sur l’offre gratuite sans volume durable configuré; les fichiers et la base risquent donc d’être perdus lors d’un redéploiement ou redémarrage.
+
+Une sauvegarde optionnelle vers un bucket **privé** Supabase Storage est préparée : définir `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` dans les secrets serveur (jamais dans Git ou le navigateur). Le serveur vérifie/crée un bucket privé, restaure le dernier snapshot SQLite et les fichiers au démarrage, puis sauvegarde la base périodiquement (intervalle d’une minute) et les fichiers modifiés. Sans ces variables, aucune sauvegarde distante n’est faite. Ce mécanisme est une sauvegarde avec une fenêtre de perte pouvant aller jusqu’à environ une minute et dépend des quotas, de la disponibilité et des politiques de rétention du fournisseur; ce n’est pas une base de données distante active ni une garantie sans perte. Tester la restauration et conserver une copie indépendante avant d’y mettre des données de production.
 
 ## Configuration opérationnelle
 
