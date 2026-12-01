@@ -412,6 +412,21 @@ export interface InternalNote {
   createdAt: string;
 }
 
+export type CrmContactStatus = 'prospect' | 'client' | 'inactive';
+
+export interface CrmContact {
+  id: number;
+  userId: number;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  status: CrmContactStatus;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ActivityHistoryItem {
   id: number;
   userId: number;

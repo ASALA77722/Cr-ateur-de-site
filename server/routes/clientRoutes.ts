@@ -25,6 +25,8 @@ import {
 import { calculatePriceBreakdown } from '../../shared/pricing';
 import type {
   ActivityHistoryItem,
+  CrmContact,
+  CrmContactStatus,
   OrderRecord,
   QuoteRecord,
   SavedConfiguration,
@@ -192,6 +194,79 @@ clientRouter.get('/dashboard', requireAuth, async (req, res) => {
     orders: orderRows.map(mapOrderRow),
     history,
   });
+});
+
+type CrmContactRow = {
+  id: number; user_id: number; name: string; company: string; email: string;
+  phone: string; status: CrmContactStatus; notes: string; created_at: string; updated_at: string;
+};
+
+function mapCrmContact(row: CrmContactRow): CrmContact {
+  return {
+    id: row.id, userId: row.user_id, name: row.name, company: row.company,
+    email: row.email, phone: row.phone, status: row.status, notes: row.notes,
+    createdAt: row.created_at, updatedAt: row.updated_at,
+  };
+}
+
+function parseCrmContact(body: Record<string, unknown>): Omit<CrmContact, 'id' | 'userId' | 'createdAt' | 'updatedAt'> {
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const company = typeof body.company === 'string' ? body.company.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+  const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+  const status = body.status;
+  if (name.length < 2 || name.length > 120) throw new Error('Le nom doit contenir entre 2 et 120 caractères.');
+  if (company.length > 160 || email.length > 254 || phone.length > 40 || notes.length > 4000) {
+    throw new Error('Un champ dépasse la longueur maximale autorisée.');
+  }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Adresse e-mail invalide.');
+  if (status !== 'prospect' && status !== 'client' && status !== 'inactive') throw new Error('Statut de contact invalide.');
+  return { name, company, email, phone, notes, status };
+}
+
+clientRouter.get('/crm/contacts', requireAuth, (req, res) => {
+  const rows = db.prepare(`SELECT * FROM crm_contacts WHERE user_id = ? ORDER BY updated_at DESC, id DESC`)
+    .all(req.user!.id) as CrmContactRow[];
+  res.json({ contacts: rows.map(mapCrmContact) });
+});
+
+clientRouter.post('/crm/contacts', requireAuth, (req, res) => {
+  let contact: ReturnType<typeof parseCrmContact>;
+  try { contact = parseCrmContact(req.body || {}); }
+  catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Contact invalide.' }); return; }
+  const now = new Date().toISOString();
+  const result = db.prepare(`INSERT INTO crm_contacts (user_id, name, company, email, phone, status, notes, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(req.user!.id, contact.name, contact.company, contact.email, contact.phone, contact.status, contact.notes, now, now);
+  logUserActivity(req.user!.id, 'crm_contact_created', `Contact ajouté : ${contact.name}`, contact.company);
+  const row = db.prepare(`SELECT * FROM crm_contacts WHERE id = ? AND user_id = ?`).get(Number(result.lastInsertRowid), req.user!.id) as CrmContactRow;
+  res.status(201).json({ contact: mapCrmContact(row) });
+});
+
+clientRouter.put('/crm/contacts/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: 'Identifiant invalide.' }); return; }
+  const existing = db.prepare(`SELECT id FROM crm_contacts WHERE id = ? AND user_id = ?`).get(id, req.user!.id);
+  if (!existing) { res.status(404).json({ error: 'Contact introuvable.' }); return; }
+  let contact: ReturnType<typeof parseCrmContact>;
+  try { contact = parseCrmContact(req.body || {}); }
+  catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Contact invalide.' }); return; }
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE crm_contacts SET name = ?, company = ?, email = ?, phone = ?, status = ?, notes = ?, updated_at = ? WHERE id = ? AND user_id = ?`)
+    .run(contact.name, contact.company, contact.email, contact.phone, contact.status, contact.notes, now, id, req.user!.id);
+  logUserActivity(req.user!.id, 'crm_contact_updated', `Contact modifié : ${contact.name}`, contact.company);
+  const row = db.prepare(`SELECT * FROM crm_contacts WHERE id = ? AND user_id = ?`).get(id, req.user!.id) as CrmContactRow;
+  res.json({ contact: mapCrmContact(row) });
+});
+
+clientRouter.delete('/crm/contacts/:id', requireAuth, (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: 'Identifiant invalide.' }); return; }
+  const result = db.prepare(`DELETE FROM crm_contacts WHERE id = ? AND user_id = ?`).run(id, req.user!.id);
+  if (Number(result.changes) === 0) { res.status(404).json({ error: 'Contact introuvable.' }); return; }
+  logUserActivity(req.user!.id, 'crm_contact_deleted', 'Contact supprimé', `ID ${id}`);
+  res.json({ ok: true });
 });
 
 clientRouter.get('/configurations/:id', requireAuth, (req, res) => {
