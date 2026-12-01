@@ -35,7 +35,8 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 - Réponse marquée `no-store`; aucun hash de mot de passe, identifiant de session ou identifiant de session Stripe n’est inclus.
 - Bouton de téléchargement dans le profil client. Le JSON indique explicitement que les fichiers téléversés ne sont pas compris.
 
-### Durcissement des paiements et sessions
+### Durcissement des paiements, sessions et requêtes publiques
+- Limites de requêtes en mémoire par IP pour les tentatives login/admin, inscriptions et téléversements; en-têtes `RateLimit-*` et réponse 429 après seuil. Ces compteurs se réinitialisent au redémarrage et ne remplacent pas un WAF/limiteur distribué.
 - Webhook Stripe : signature vérifiée, tolérance anti-rejeu de cinq minutes, prise en charge des signatures `v1` multiples lors d’une rotation de clé.
 - Une commande n’est marquée payée que si Stripe indique une session Checkout achevée et payée en EUR, avec l’identifiant de session enregistré et le montant exact attendu. L’écriture est idempotente pour les retries.
 - Après changement de mot de passe client, les autres sessions sont révoquées et la session courante conservée.

@@ -9,6 +9,7 @@ import {
   verifyPassword,
 } from '../auth';
 import { db, isAdminInitialized, logUserActivity } from '../db/database';
+import { rateLimitByIp } from '../rateLimit';
 import type { UserProfile } from '../../shared/types';
 
 export const authRouter = Router();
@@ -27,25 +28,9 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-// Limit guessing attempts per client, including both login endpoints.
-const loginAttempts = new Map<string, { count: number; until: number }>();
-function limitLogin(req: import('express').Request, res: import('express').Response, next: import('express').NextFunction): void {
-  const now = Date.now();
-  for (const [key, entry] of loginAttempts) if (entry.until <= now) loginAttempts.delete(key);
-  const ip = req.ip || 'unknown';
-  const entry = loginAttempts.get(ip) || { count: 0, until: now + 15 * 60 * 1000 };
-  if (entry.count >= 10) {
-    res.status(429).json({ error: 'Trop de tentatives. Réessayez dans 15 minutes.' });
-    return;
-  }
-  if (loginAttempts.size >= 10000 && !loginAttempts.has(ip)) {
-    res.status(429).json({ error: 'Réessayez plus tard.' });
-    return;
-  }
-  entry.count++;
-  loginAttempts.set(ip, entry);
-  next();
-}
+// Separate buckets protect authentication from brute-force and registration abuse.
+const limitLogin = rateLimitByIp({ limit: 10, windowMs: 15 * 60 * 1000, message: 'Trop de tentatives. Réessayez dans 15 minutes.' });
+const limitRegistration = rateLimitByIp({ limit: 5, windowMs: 60 * 60 * 1000, message: 'Trop de créations de comptes depuis cette adresse. Réessayez dans une heure.' });
 
 authRouter.get('/me', (req, res) => {
   res.json({
@@ -54,7 +39,7 @@ authRouter.get('/me', (req, res) => {
   });
 });
 
-authRouter.post('/register', (req, res) => {
+authRouter.post('/register', limitRegistration, (req, res) => {
   const email = normalizeEmail(req.body?.email);
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
