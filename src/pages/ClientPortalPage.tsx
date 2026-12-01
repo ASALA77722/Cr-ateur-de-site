@@ -15,6 +15,10 @@ import {
   Layers,
   Loader2,
   LogOut,
+  Mail,
+  Phone,
+  Building2,
+  Users,
   Pencil,
   Plus,
   ShoppingBag,
@@ -26,6 +30,8 @@ import {
 import { SITE_TYPES } from '../../shared/defaults';
 import type {
   ActivityHistoryItem,
+  CrmContact,
+  CrmContactStatus,
   OrderRecord,
   QuoteRecord,
   SavedConfiguration,
@@ -41,6 +47,7 @@ type ClientTab =
   | 'configurations'
   | 'quotes'
   | 'orders'
+  | 'crm'
   | 'documents'
   | 'history'
   | 'profile';
@@ -67,6 +74,11 @@ export const ClientPortalPage: React.FC = () => {
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [history, setHistory] = useState<ActivityHistoryItem[]>([]);
   const [fetching, setFetching] = useState(true);
+  const [crmContacts, setCrmContacts] = useState<CrmContact[]>([]);
+  const [crmLoading, setCrmLoading] = useState(false);
+  const [crmSaving, setCrmSaving] = useState(false);
+  const [editingCrmContact, setEditingCrmContact] = useState<number | null>(null);
+  const [crmForm, setCrmForm] = useState({ name: '', company: '', email: '', phone: '', status: 'prospect' as CrmContactStatus, notes: '' });
 
   // Preview Modal for inspecting any saved config or quote
   const [inspectedConfig, setInspectedConfig] = useState<{
@@ -127,6 +139,64 @@ export const ClientPortalPage: React.FC = () => {
   const switchTab = (next: ClientTab) => {
     setTab(next);
     setSearchParams({ tab: next });
+  };
+
+  const loadCrmContacts = useCallback(async () => {
+    setCrmLoading(true);
+    try {
+      const result = await apiRequest<{ contacts: CrmContact[] }>('/api/client/crm/contacts');
+      setCrmContacts(result.contacts);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Impossible de charger les contacts.', 'error');
+    } finally {
+      setCrmLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (user && tab === 'crm') void loadCrmContacts();
+  }, [user, tab, loadCrmContacts]);
+
+  const resetCrmForm = () => {
+    setEditingCrmContact(null);
+    setCrmForm({ name: '', company: '', email: '', phone: '', status: 'prospect', notes: '' });
+  };
+
+  const handleCrmSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setCrmSaving(true);
+    try {
+      const editingId = editingCrmContact;
+      await apiRequest(editingId ? `/api/client/crm/contacts/${editingId}` : '/api/client/crm/contacts', {
+        method: editingId ? 'PUT' : 'POST',
+        body: JSON.stringify(crmForm),
+      });
+      showToast(editingId ? 'Contact modifié.' : 'Contact ajouté.', 'success');
+      resetCrmForm();
+      await loadCrmContacts();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Enregistrement impossible.', 'error');
+    } finally {
+      setCrmSaving(false);
+    }
+  };
+
+  const handleCrmEdit = (contact: CrmContact) => {
+    setEditingCrmContact(contact.id);
+    setCrmForm({ name: contact.name, company: contact.company, email: contact.email, phone: contact.phone, status: contact.status, notes: contact.notes });
+    document.getElementById('crm-contact-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleCrmDelete = async (contact: CrmContact) => {
+    if (!window.confirm(`Supprimer le contact « ${contact.name} » ? Cette action est définitive.`)) return;
+    try {
+      await apiRequest(`/api/client/crm/contacts/${contact.id}`, { method: 'DELETE' });
+      showToast('Contact supprimé.', 'info');
+      if (editingCrmContact === contact.id) resetCrmForm();
+      await loadCrmContacts();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+    }
   };
 
   const handleDuplicateConfig = async (cfg: SavedConfiguration) => {
@@ -322,6 +392,7 @@ export const ClientPortalPage: React.FC = () => {
             },
             { id: 'quotes', label: `Devis (${quotes.length})`, icon: FileText },
             { id: 'orders', label: `Commandes (${orders.length})`, icon: ShoppingBag },
+            { id: 'crm', label: `Mes contacts (${crmContacts.length})`, icon: Users },
             {
               id: 'documents',
               label: `Documents (${uniqueDocuments.length})`,
@@ -838,6 +909,29 @@ export const ClientPortalPage: React.FC = () => {
                   </div>
                 ))
               )}
+            </div>
+          )}
+
+          {/* TAB CRM: CONTACTS ET PROSPECTS */}
+          {tab === 'crm' && (
+            <div className="grid lg:grid-cols-[minmax(280px,360px)_1fr] gap-5 items-start">
+              <form id="crm-contact-form" onSubmit={handleCrmSubmit} className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-5 sm:p-6 space-y-4">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-white">{editingCrmContact ? 'Modifier un contact' : 'Ajouter un contact'}</h2>
+                  <p className="mt-1 text-xs text-slate-500">Ces informations restent privées dans votre espace professionnel.</p>
+                </div>
+                <label className="block text-xs text-slate-300">Nom complet *<input required minLength={2} maxLength={120} value={crmForm.name} onChange={(e)=>setCrmForm(p=>({...p,name:e.target.value}))} className="mt-1.5 w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2.5 text-sm text-white" /></label>
+                <label className="block text-xs text-slate-300">Entreprise<input maxLength={160} value={crmForm.company} onChange={(e)=>setCrmForm(p=>({...p,company:e.target.value}))} className="mt-1.5 w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2.5 text-sm text-white" /></label>
+                <label className="block text-xs text-slate-300">E-mail<input type="email" maxLength={254} value={crmForm.email} onChange={(e)=>setCrmForm(p=>({...p,email:e.target.value}))} className="mt-1.5 w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2.5 text-sm text-white" /></label>
+                <label className="block text-xs text-slate-300">Téléphone<input type="tel" maxLength={40} value={crmForm.phone} onChange={(e)=>setCrmForm(p=>({...p,phone:e.target.value}))} className="mt-1.5 w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2.5 text-sm text-white" /></label>
+                <label className="block text-xs text-slate-300">Statut<select value={crmForm.status} onChange={(e)=>setCrmForm(p=>({...p,status:e.target.value as CrmContactStatus}))} className="mt-1.5 w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2.5 text-sm text-white"><option value="prospect">Prospect</option><option value="client">Client</option><option value="inactive">Inactif</option></select></label>
+                <label className="block text-xs text-slate-300">Notes<textarea maxLength={4000} rows={4} value={crmForm.notes} onChange={(e)=>setCrmForm(p=>({...p,notes:e.target.value}))} className="mt-1.5 w-full rounded-xl bg-[#080A12] border border-white/15 px-3 py-2.5 text-sm text-white resize-y" /></label>
+                <div className="flex gap-2"><button disabled={crmSaving} className="flex-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-white inline-flex justify-center items-center gap-2">{crmSaving&&<Loader2 className="w-4 h-4 animate-spin"/>}{editingCrmContact?'Enregistrer':'Ajouter le contact'}</button>{editingCrmContact&&<button type="button" onClick={resetCrmForm} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300">Annuler</button>}</div>
+              </form>
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-white">Mon carnet de contacts</h2><p className="text-xs text-slate-500">{crmContacts.length} contact{crmContacts.length===1?'':'s'} · prospects, clients et contacts inactifs</p></div><button type="button" onClick={()=>void loadCrmContacts()} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">Actualiser</button></div>
+                {crmLoading ? <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-indigo-400"/></div> : crmContacts.length===0 ? <div className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-8 text-center"><Users className="mx-auto text-slate-500"/><p className="mt-3 text-sm text-slate-300">Votre carnet est vide.</p><p className="mt-1 text-xs text-slate-500">Ajoutez votre premier contact avec le formulaire.</p></div> : crmContacts.map(contact=><article key={contact.id} className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-4 sm:p-5"><div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-white truncate">{contact.name}</h3><span className={`rounded-full px-2 py-1 text-[10px] ${contact.status==='client'?'bg-emerald-400/10 text-emerald-200':contact.status==='inactive'?'bg-white/10 text-slate-400':'bg-indigo-400/10 text-indigo-200'}`}>{contact.status==='client'?'Client':contact.status==='inactive'?'Inactif':'Prospect'}</span></div>{contact.company&&<p className="mt-1 text-sm text-slate-400 flex items-center gap-1.5"><Building2 size={14}/>{contact.company}</p>}<div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">{contact.email&&<span className="inline-flex items-center gap-1"><Mail size={13}/>{contact.email}</span>}{contact.phone&&<span className="inline-flex items-center gap-1"><Phone size={13}/>{contact.phone}</span>}</div>{contact.notes&&<p className="mt-3 whitespace-pre-wrap text-xs leading-relaxed text-slate-400">{contact.notes}</p>}</div><div className="flex shrink-0 gap-2"><button type="button" onClick={()=>handleCrmEdit(contact)} aria-label={`Modifier ${contact.name}`} className="rounded-lg border border-white/10 p-2 text-slate-300 hover:text-white"><Pencil size={15}/></button><button type="button" onClick={()=>void handleCrmDelete(contact)} aria-label={`Supprimer ${contact.name}`} className="rounded-lg border border-rose-400/20 p-2 text-rose-200 hover:bg-rose-400/10"><Trash2 size={15}/></button></div></div></article>)}
+              </section>
             </div>
           )}
 
