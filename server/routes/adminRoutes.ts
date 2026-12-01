@@ -190,6 +190,25 @@ adminRouter.delete('/project-tasks/:id', (req, res) => {
   res.json({ ok: true });
 });
 
+adminRouter.get('/consultation-requests', (_req, res) => {
+  const requests = db.prepare(`SELECT r.id, r.user_id AS userId, u.full_name AS clientName, u.email AS clientEmail,
+    r.requested_at AS requestedAt, r.message, r.status, r.admin_note AS adminNote, r.created_at AS createdAt
+    FROM consultation_requests r JOIN users u ON u.id = r.user_id ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END, r.requested_at ASC`).all();
+  res.json({ requests });
+});
+
+adminRouter.put('/consultation-requests/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const status = req.body?.status;
+  const adminNote = typeof req.body?.adminNote === 'string' ? req.body.adminNote.trim() : '';
+  if (!Number.isSafeInteger(id) || id <= 0 || !['pending', 'reviewed', 'declined'].includes(status) || adminNote.length > 1000) {
+    res.status(400).json({ error: 'Mise à jour de demande invalide.' }); return;
+  }
+  const result = db.prepare(`UPDATE consultation_requests SET status = ?, admin_note = ?, updated_at = ? WHERE id = ?`).run(status, adminNote, new Date().toISOString(), id);
+  if (!Number(result.changes)) { res.status(404).json({ error: 'Demande introuvable.' }); return; }
+  res.json({ ok: true });
+});
+
 adminRouter.get('/overview', (_req, res) => {
   const clientRows = db
     .prepare(

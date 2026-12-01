@@ -175,6 +175,21 @@ clientRouter.get('/privacy/export', requireAuth, (req, res) => {
   res.json(data);
 });
 
+clientRouter.post('/consultation-requests', requireAuth, (req, res) => {
+  if (req.user!.role !== 'client') { res.status(403).json({ error: 'Cette demande est réservée aux comptes client.' }); return; }
+  const requestedAt = typeof req.body?.requestedAt === 'string' ? req.body.requestedAt : '';
+  const date = new Date(requestedAt);
+  if (!requestedAt || Number.isNaN(date.getTime()) || date.getTime() < Date.now() + 60 * 60 * 1000 || date.getTime() > Date.now() + 60 * 24 * 60 * 60 * 1000) {
+    res.status(400).json({ error: 'Choisissez une date dans au moins une heure et dans les 60 prochains jours.' }); return;
+  }
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (message.length > 1000) { res.status(400).json({ error: 'Le message ne peut dépasser 1 000 caractères.' }); return; }
+  const now = new Date().toISOString();
+  const created = db.prepare(`INSERT INTO consultation_requests(user_id, requested_at, message, created_at, updated_at) VALUES(?, ?, ?, ?, ?)`).run(req.user!.id, date.toISOString(), message, now, now);
+  logUserActivity(req.user!.id, 'consultation_requested', 'Demande de rendez-vous envoyée', date.toISOString());
+  res.status(201).json({ request: { id: Number(created.lastInsertRowid), requestedAt: date.toISOString(), message, status: 'pending', adminNote: '', createdAt: now } });
+});
+
 clientRouter.get('/dashboard', requireAuth, async (req, res) => {
   const userId = req.user!.id;
 
@@ -226,12 +241,15 @@ clientRouter.get('/dashboard', requireAuth, async (req, res) => {
     projectName:task.projectName, clientName:task.clientName, title:task.title, description:task.description,
     status:task.status, dueDate:task.due_date, visibleToClient:Boolean(task.visible_to_client), createdAt:task.created_at, updatedAt:task.updated_at }));
 
+  const consultationRequests = db.prepare(`SELECT id, requested_at AS requestedAt, message, status, admin_note AS adminNote, created_at AS createdAt FROM consultation_requests WHERE user_id = ? ORDER BY requested_at DESC`).all(userId);
+
   res.json({
     configurations: configRows.map(mapConfigRow),
     quotes: quoteRows.map(mapQuoteRow),
     orders: orderRows.map(mapOrderRow),
     history,
     projectTasks,
+    consultationRequests,
   });
 });
 
