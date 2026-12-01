@@ -22,7 +22,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 ### CRM de contacts
 - Table SQLite et index dédiés.
 - API authentifiée de lecture/création/modification/suppression, validation des champs et filtrage par identifiant utilisateur.
-- Interface responsive dans l’espace client : formulaire, statuts, notes, actualisation, modification et suppression confirmée.
+- Interface responsive dans l’espace client : formulaire, statuts, notes, actualisation, modification et suppression confirmée, avec recherche texte et filtre par statut.
 - Périmètre volontairement limité à un carnet de contacts : pas de pipeline automatisé, relances, segmentation avancée ni synchronisation externe.
 
 ### Vue financière administrateur
