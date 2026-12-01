@@ -27,6 +27,39 @@ const ProjectTrackingPage = lazy(() =>
 const FeaturesPage = lazy(() => import('./pages/PlatformPages').then((m) => ({ default: m.FeaturesPage })));
 const PricingPage = lazy(() => import('./pages/PlatformPages').then((m) => ({ default: m.PricingPage })));
 
+const publicSeo: Array<{ match: RegExp; title: string; description: string }> = [
+  { match: /^\/$/, title: 'Création de sites Internet sur mesure | Atelier Vecteur', description: 'Concevez votre projet web avec un configurateur interactif, un aperçu et une estimation indicative. Demandez ensuite un devis personnalisé.' },
+  { match: /^\/fonctionnalites\/?$/, title: 'Fonctionnalités disponibles | Atelier Vecteur', description: 'Découvrez les fonctionnalités réellement disponibles de la plateforme de création et de suivi de projets web.' },
+  { match: /^\/tarifs\/?$/, title: 'Tarifs de création de site | Atelier Vecteur', description: 'Consultez les prix indicatifs des formules de création de site. Chaque demande fait l’objet d’une vérification avant devis.' },
+  { match: /^\/solutions\/[a-z0-9-]+\/?$/, title: 'Création de site par activité | Atelier Vecteur', description: 'Explorez les formules indicatives et configurez un projet de site adapté à votre activité.' },
+  { match: /^\/configurateur\/?$/, title: 'Configurer mon site Internet | Atelier Vecteur', description: 'Choisissez les pages, le style et les fonctionnalités de votre projet web puis envoyez une demande de devis.' },
+];
+
+const RouteMetadata: React.FC = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const page = publicSeo.find((item) => item.match.test(pathname));
+    const title = page?.title || 'Espace privé | Atelier Vecteur';
+    const description = page?.description || 'Espace réservé aux utilisateurs autorisés de la plateforme Atelier Vecteur.';
+    document.title = title;
+    let descriptionTag = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (!descriptionTag) {
+      descriptionTag = document.createElement('meta');
+      descriptionTag.name = 'description';
+      document.head.appendChild(descriptionTag);
+    }
+    descriptionTag.content = description;
+    let robotsTag = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    if (!robotsTag) {
+      robotsTag = document.createElement('meta');
+      robotsTag.name = 'robots';
+      document.head.appendChild(robotsTag);
+    }
+    robotsTag.content = page ? 'index,follow' : 'noindex,nofollow';
+  }, [pathname]);
+  return null;
+};
+
 const ScrollManager: React.FC = () => {
   const { pathname, hash } = useLocation();
   useEffect(() => {
@@ -64,6 +97,7 @@ const AppLayout: React.FC = () => {
   return (
     <div className="min-h-dvh flex flex-col bg-[#07080D] text-[#F4F6FB]">
       <ScrollManager />
+      <RouteMetadata />
       {!isDemoRoute && <Navbar />}
       {import.meta.env.VITE_STATIC_HOST === 'true' && !isDemoRoute && (
         <aside role="status" className="border-b border-amber-300/20 bg-amber-300/[.07] px-4 py-2.5 text-center text-xs leading-relaxed text-amber-100/90">
