@@ -13,7 +13,7 @@ Rapport détaillé d’audit, d’avancement, de tests, de sécurité, de déplo
 - Carnet CRM de base réservé aux comptes authentifiés : création, consultation, modification, statut et suppression des contacts, avec isolation des données par utilisateur.
 - Export JSON des données applicatives du compte (profil, configurations, devis, commandes, CRM, historique) depuis l’espace client; les fichiers téléversés ne sont pas inclus.
 - Vue financière administrateur calculée depuis les commandes payées/en attente/remboursées, avec saisie manuelle des dépenses; le solde affiché n’est pas un bénéfice net et les revenus SaaS non intégrés sont signalés comme non mesurés.
-- Téléversement de documents avec limites de taille/extensions; journalisation métier dans SQLite.
+- Téléversement de documents avec limites de taille/extensions; nouveaux fichiers servis par URL porteuse à jeton, plutôt qu’en exposition statique du dossier; journalisation métier dans SQLite. Les liens bearer restent partageables et ne sont pas encore expirables/révocables depuis l’interface.
 - Connecteur Stripe Checkout et endpoint de webhook signé préparés. Ils ne sont utilisables qu’après configuration et test avec les clés correspondantes.
 - Nouvelles pages `/fonctionnalites`, `/tarifs` et `/solutions/:sector`, avec état explicite des modules absents et simulateur d’hypothèses côté navigateur.
 

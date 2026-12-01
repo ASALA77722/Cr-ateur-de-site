@@ -123,6 +123,12 @@ export function initDatabase(): void {
     CREATE INDEX IF NOT EXISTS idx_crm_contacts_user_updated
       ON crm_contacts(user_id, updated_at DESC);
 
+    CREATE TABLE IF NOT EXISTS uploaded_files (
+      file_name TEXT PRIMARY KEY,
+      access_token_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS quotes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       reference TEXT NOT NULL UNIQUE,

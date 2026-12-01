@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -114,8 +115,58 @@ async function bootstrap() {
   app.use(cookieParser());
   app.use(attachUser);
 
-  // Uploaded files
-  app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d' }));
+  // Files use unguessable bearer URLs for pre-account configurator uploads and owner checks
+  // after attachment to a saved configuration/order. Never expose the upload directory as a listing/static tree.
+  const serveUploadedFile: express.RequestHandler = (req, res) => {
+    const fileName = req.params.fileName || '';
+    if (!/^\d+-[a-f0-9]{16}\.(png|jpe?g|webp|svg|gif|pdf|docx?|txt|md|csv|zip)$/i.test(fileName)) {
+      res.status(404).end();
+      return;
+    }
+    const filePath = path.join(UPLOADS_DIR, fileName);
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      res.status(404).end();
+      return;
+    }
+
+    const record = db.prepare(`SELECT access_token_hash FROM uploaded_files WHERE file_name = ?`)
+      .get(fileName) as { access_token_hash: string } | undefined;
+    const suppliedToken = typeof req.query.token === 'string' ? req.query.token : '';
+    let hasBearerAccess = false;
+    if (record && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
+      const stored = Buffer.from(record.access_token_hash, 'hex');
+      const supplied = crypto.createHash('sha256').update(suppliedToken).digest();
+      hasBearerAccess = stored.length === supplied.length && crypto.timingSafeEqual(stored, supplied);
+    }
+
+    const marker = '"fileName":"' + fileName + '"';
+    let hasOwnerAccess = false;
+    if (req.user) {
+      const owned = db.prepare(`SELECT 1 FROM configurations WHERE user_id = ? AND data_json LIKE ?
+        UNION ALL SELECT 1 FROM quotes WHERE user_id = ? AND config_snapshot_json LIKE ?
+        UNION ALL SELECT 1 FROM orders WHERE user_id = ? AND config_snapshot_json LIKE ? LIMIT 1`)
+        .get(req.user.id, `%${marker}%`, req.user.id, `%${marker}%`, req.user.id, `%${marker}%`);
+      hasOwnerAccess = Boolean(owned);
+    }
+    const now = new Date().toISOString();
+    const publicDemo = db.prepare(`SELECT 1 FROM demo_sites WHERE config_json LIKE ?
+      AND (status = 'permanent' OR (status = 'active' AND expires_at > ?)) LIMIT 1`)
+      .get(`%${marker}%`, now);
+    if (!hasBearerAccess && !hasOwnerAccess && !publicDemo) {
+      res.status(404).end();
+      return;
+    }
+
+    const ext = path.extname(fileName).toLowerCase();
+    const inlineRaster = ['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(ext);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Disposition', `${inlineRaster ? 'inline' : 'attachment'}; filename=\"${fileName}\"`);
+    res.type(ext);
+    res.sendFile(filePath);
+  };
+  app.get(['/api/files/:fileName', '/uploads/:fileName'], serveUploadedFile);
 
   // API routes
   app.use('/api', publicRouter);
