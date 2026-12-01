@@ -129,14 +129,15 @@ async function bootstrap() {
       return;
     }
 
-    const record = db.prepare(`SELECT access_token_hash FROM uploaded_files WHERE file_name = ?`)
-      .get(fileName) as { access_token_hash: string } | undefined;
+    const record = db.prepare(`SELECT access_token_hash, created_at FROM uploaded_files WHERE file_name = ?`)
+      .get(fileName) as { access_token_hash: string; created_at: string } | undefined;
     const suppliedToken = typeof req.query.token === 'string' ? req.query.token : '';
     let hasBearerAccess = false;
     if (record && /^[a-f0-9]{64}$/i.test(suppliedToken)) {
       const stored = Buffer.from(record.access_token_hash, 'hex');
       const supplied = crypto.createHash('sha256').update(suppliedToken).digest();
-      hasBearerAccess = stored.length === supplied.length && crypto.timingSafeEqual(stored, supplied);
+      const tokenFresh = Date.now() - Date.parse(record.created_at) <= 7 * 24 * 60 * 60 * 1000;
+      hasBearerAccess = tokenFresh && stored.length === supplied.length && crypto.timingSafeEqual(stored, supplied);
     }
 
     const marker = '"fileName":"' + fileName + '"';
