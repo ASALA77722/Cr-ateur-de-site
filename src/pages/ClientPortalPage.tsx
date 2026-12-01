@@ -1079,7 +1079,7 @@ export const ClientPortalPage: React.FC = () => {
 
               <div className="pt-3 border-t border-white/10 space-y-3">
                 <div className="text-xs font-semibold text-slate-300">
-                  Modifier votre mot de passe (laisser vide pour conserver l’actuel)
+                  Modifier votre mot de passe (les autres sessions seront déconnectées)
                 </div>
                 <input
                   type="password"
