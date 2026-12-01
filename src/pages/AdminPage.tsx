@@ -5,6 +5,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Wallet,
   ExternalLink,
   Eye,
   FileText,
@@ -46,6 +47,7 @@ import type {
   SavedConfiguration,
   SiteConfigurationData,
   SiteSettings,
+  PlatformExpense,
   SiteTypeId,
   DesignStyleId,
   UserProfile,
@@ -59,6 +61,7 @@ type AdminTab =
   | 'quotes'
   | 'orders'
   | 'clients'
+  | 'finances'
   | 'pricing'
   | 'features'
   | 'designs'
@@ -82,6 +85,20 @@ interface AdminOverviewResponse {
   };
 }
 
+interface AdminFinanceResponse {
+  currency: string;
+  receivedCents: number;
+  pendingCents: number;
+  refundedCents: number;
+  paidOrders: number;
+  payingClients: number;
+  expenses: PlatformExpense[];
+  expensesCents: number;
+  grossAfterRecordedExpensesCents: number;
+  subscriptionsAvailable: boolean;
+  otherRevenueStreamsAvailable: boolean;
+}
+
 export const AdminPage: React.FC = () => {
   const { catalog, user, loading: authLoading, setUser, refreshCatalog, showToast } = usePlatform();
 
@@ -91,6 +108,10 @@ export const AdminPage: React.FC = () => {
   const [tab, setTab] = useState<AdminTab>('orders');
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [loadingData, setLoadingData] = useState(false);
+  const [finances, setFinances] = useState<AdminFinanceResponse | null>(null);
+  const [financeLoading, setFinanceLoading] = useState(false);
+  const [expenseSaving, setExpenseSaving] = useState(false);
+  const [expenseForm, setExpenseForm] = useState({ category: 'Hébergement', description: '', vendor: '', amount: '', incurredOn: new Date().toISOString().slice(0, 10) });
 
   // Editable Pricing & CMS copies
   const [editableTiers, setEditableTiers] = useState<PricingTier[]>(catalog.pricingTiers);
@@ -183,6 +204,56 @@ export const AdminPage: React.FC = () => {
     },
     [showToast]
   );
+
+  const loadFinances = useCallback(async () => {
+    setFinanceLoading(true);
+    try {
+      const result = await apiRequest<AdminFinanceResponse>('/api/admin/finances');
+      setFinances(result);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Chargement financier impossible.', 'error');
+    } finally {
+      setFinanceLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (user?.role === 'admin' && tab === 'finances') void loadFinances();
+  }, [user, tab, loadFinances]);
+
+  const handleAddExpense = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const amountCents = Math.round(Number(expenseForm.amount.replace(',', '.')) * 100);
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+      showToast('Saisissez un montant valide supérieur à zéro.', 'error');
+      return;
+    }
+    setExpenseSaving(true);
+    try {
+      await apiRequest('/api/admin/finances/expenses', {
+        method: 'POST',
+        body: JSON.stringify({ ...expenseForm, amountCents }),
+      });
+      setExpenseForm((current) => ({ ...current, description: '', vendor: '', amount: '' }));
+      showToast('Dépense enregistrée.', 'success');
+      await loadFinances();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Enregistrement impossible.', 'error');
+    } finally {
+      setExpenseSaving(false);
+    }
+  };
+
+  const handleDeleteExpense = async (expense: PlatformExpense) => {
+    if (!window.confirm(`Supprimer la dépense « ${expense.description} » ?`)) return;
+    try {
+      await apiRequest(`/api/admin/finances/expenses/${expense.id}`, { method: 'DELETE' });
+      showToast('Dépense supprimée.', 'info');
+      await loadFinances();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+    }
+  };
 
   useEffect(() => {
     if (user?.role === 'admin') {
@@ -544,6 +615,7 @@ export const AdminPage: React.FC = () => {
               { id: 'features', label: 'Options', icon: Sliders },
               { id: 'designs', label: 'Designs', icon: LayoutTemplate },
               { id: 'dashboard', label: 'Statistiques', icon: LayoutDashboard },
+              { id: 'finances', label: 'Finances réelles', icon: Wallet },
               {
                 id: 'clients',
                 label: `Clients (${overview?.clients.length ?? 0})`,
@@ -578,6 +650,27 @@ export const AdminPage: React.FC = () => {
         </div>
       ) : (
         <>
+          {tab === 'finances' && (
+            <section className="space-y-6">
+              {financeLoading && !finances ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-indigo-400"/></div> : finances && <>
+                <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-display text-xl font-bold text-white">Finances issues des données enregistrées</h2><p className="mt-1 text-xs text-slate-400">Les commandes payées viennent du statut de paiement enregistré. Ce tableau n’est ni une comptabilité ni un calcul de bénéfice net.</p></div><button type="button" onClick={()=>void loadFinances()} className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300">Actualiser</button></div>
+                <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                  {[
+                    {label:'Paiements confirmés', value:finances.receivedCents, note:`${finances.paidOrders} commande(s) réglée(s)`},
+                    {label:'Commandes en attente', value:finances.pendingCents, note:'Non comptées comme encaissées'},
+                    {label:'Remboursements enregistrés', value:finances.refundedCents, note:'Statut renseigné dans les commandes'},
+                    {label:'Dépenses saisies', value:finances.expensesCents, note:`${finances.expenses.length} dépense(s) suivie(s)`},
+                  ].map(k=><article key={k.label} className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-5"><p className="text-xs text-slate-400">{k.label}</p><p className="mt-2 font-display text-2xl font-bold text-white">{(k.value/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})}</p><p className="mt-1 text-[11px] text-slate-500">{k.note}</p></article>)}
+                </div>
+                <div className="rounded-2xl border border-indigo-400/20 bg-indigo-400/[.05] p-5 sm:p-6"><div className="flex flex-wrap items-baseline justify-between gap-3"><div><h3 className="font-semibold text-white">Solde brut après dépenses saisies</h3><p className="mt-1 text-xs text-slate-400">Encaissements confirmés moins les dépenses manuellement enregistrées ; frais non saisis, TVA, charges sociales et impôts exclus.</p></div><strong className="font-display text-2xl text-white">{(finances.grossAfterRecordedExpensesCents/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})}</strong></div><p className="mt-4 border-t border-white/10 pt-3 text-xs text-amber-200">Abonnements SaaS et autres revenus : non mesurés, car ces systèmes ne sont pas activés. Clients ayant au moins une commande payée : {finances.payingClients}.</p></div>
+                <div className="grid xl:grid-cols-[minmax(280px,360px)_1fr] gap-5 items-start">
+                  <form onSubmit={handleAddExpense} className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-5 space-y-3"><h3 className="font-semibold text-white">Saisir une dépense réelle</h3><p className="text-xs text-slate-500">Saisie manuelle de suivi, non synchronisée avec la banque.</p><label className="block text-xs text-slate-300">Catégorie<select value={expenseForm.category} onChange={e=>setExpenseForm(f=>({...f,category:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"><option>Hébergement</option><option>Frais de paiement</option><option>Logiciels</option><option>API / fournisseur</option><option>Publicité</option><option>Remboursement</option><option>Autre</option></select></label><label className="block text-xs text-slate-300">Description *<input required maxLength={180} value={expenseForm.description} onChange={e=>setExpenseForm(f=>({...f,description:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"/></label><label className="block text-xs text-slate-300">Fournisseur<input maxLength={160} value={expenseForm.vendor} onChange={e=>setExpenseForm(f=>({...f,vendor:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"/></label><div className="grid grid-cols-2 gap-3"><label className="block text-xs text-slate-300">Montant (€)<input required min="0.01" step="0.01" type="number" value={expenseForm.amount} onChange={e=>setExpenseForm(f=>({...f,amount:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"/></label><label className="block text-xs text-slate-300">Date<input required type="date" value={expenseForm.incurredOn} onChange={e=>setExpenseForm(f=>({...f,incurredOn:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"/></label></div><button disabled={expenseSaving} className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-white">{expenseSaving?'Enregistrement…':'Enregistrer la dépense'}</button></form>
+                  <div className="space-y-3"><h3 className="font-semibold text-white">Dépenses saisies ({finances.expenses.length})</h3>{finances.expenses.length===0?<p className="rounded-xl border border-white/10 bg-[#0C0F1A] p-6 text-sm text-slate-500">Aucune dépense saisie. Le résultat présenté ne déduit que les dépenses enregistrées ici.</p>:finances.expenses.map(expense=><article key={expense.id} className="rounded-xl border border-white/10 bg-[#0C0F1A] p-4 flex flex-wrap items-center justify-between gap-3"><div><p className="font-medium text-white">{expense.description}</p><p className="mt-1 text-xs text-slate-500">{expense.category}{expense.vendor?` · ${expense.vendor}`:''} · {new Date(`${expense.incurredOn}T00:00:00`).toLocaleDateString('fr-FR')}</p></div><div className="flex items-center gap-3"><strong className="text-sm text-rose-200">−{(expense.amountCents/100).toLocaleString('fr-FR',{style:'currency',currency:'EUR'})}</strong><button type="button" onClick={()=>void handleDeleteExpense(expense)} aria-label={`Supprimer la dépense ${expense.description}`} className="rounded-lg border border-rose-400/20 px-2.5 py-2 text-xs text-rose-200 hover:bg-rose-400/10"><Trash2 size={14}/></button></div></article>)}</div>
+                </div>
+              </>}
+            </section>
+          )}
+
           {/* 1. VUE D'ENSEMBLE */}
           {tab === 'dashboard' && overview && (
             <div className="space-y-8">
@@ -588,7 +681,7 @@ export const AdminPage: React.FC = () => {
                   { label: 'Demandes de devis', val: overview.quotes.length },
                   { label: 'Commandes validées', val: overview.orders.length },
                   {
-                    label: 'Volume commandé HT',
+                    label: 'Commandes hors annulations (pas du CA encaissé)',
                     val: `${totalOrderedRevenue.toLocaleString('fr-FR')} ${
                       catalog.settings.currencySymbol
                     }`,

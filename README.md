@@ -9,12 +9,13 @@ Application web existante de création de sites sur mesure, complétée par un p
 - Site vitrine, démonstrations de modèles et configurateur multi-étapes avec aperçu responsive, champs de brief, prix estimé et envoi de demande.
 - Comptes client et espace de suivi pour configurations, devis, commandes et activités; console d’administration protégée par rôle pour le catalogue et les projets.
 - Carnet CRM de base réservé aux comptes authentifiés : création, consultation, modification, statut et suppression des contacts, avec isolation des données par utilisateur.
+- Vue financière administrateur calculée depuis les commandes payées/en attente/remboursées, avec saisie manuelle des dépenses; le solde affiché n’est pas un bénéfice net et les revenus SaaS non intégrés sont signalés comme non mesurés.
 - Téléversement de documents avec limites de taille/extensions; journalisation métier dans SQLite.
 - Connecteur Stripe Checkout et endpoint de webhook signé préparés. Ils ne sont utilisables qu’après configuration et test avec les clés correspondantes.
 - Nouvelles pages `/fonctionnalites`, `/tarifs` et `/solutions/:sector`, avec état explicite des modules absents et simulateur d’hypothèses côté navigateur.
 
 **Pas fourni/activé par défaut**
-Les abonnements SaaS, la comptabilité/facturation conforme, les outils IA, la boutique, la réservation, l’éditeur graphique/export, la marketplace, les affiliations, commissions, notifications email et l’hébergement/publication des sites clients ne sont pas disponibles. Le CRM livré est limité à un carnet de contacts (pas de pipeline commercial automatisé). Ces outils serveur sont absents de la version GitHub Pages statique. Les tarifs SaaS sont des hypothèses non achetables; le simulateur n’est ni une prévision ni un tableau financier connecté à des transactions.
+Les abonnements SaaS, la comptabilité/facturation conforme, les outils IA, la boutique, la réservation, l’éditeur graphique/export, la marketplace, les affiliations, commissions, notifications email et l’hébergement/publication des sites clients ne sont pas disponibles. Le CRM livré est limité à un carnet de contacts (pas de pipeline commercial automatisé). Ces outils serveur sont absents de la version GitHub Pages statique. Les tarifs SaaS sont des hypothèses non achetables. Le simulateur public n’est pas une prévision. La vue financière admin s’appuie sur les commandes et dépenses saisies, pas sur un grand livre comptable ni sur les abonnements.
 
 ## Installation et développement
 

@@ -160,6 +160,19 @@ export function initDatabase(): void {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS platform_expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      category TEXT NOT NULL,
+      description TEXT NOT NULL,
+      vendor TEXT NOT NULL DEFAULT '',
+      amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+      incurred_on TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_platform_expenses_date ON platform_expenses(incurred_on DESC);
+
     CREATE TABLE IF NOT EXISTS internal_notes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       entity_type TEXT NOT NULL CHECK (entity_type IN ('quote', 'order', 'client')),
