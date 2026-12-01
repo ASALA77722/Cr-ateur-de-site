@@ -26,7 +26,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 - Périmètre volontairement limité à un carnet de contacts : pas de pipeline automatisé, relances, segmentation avancée ni synchronisation externe.
 
 ### Vue financière administrateur
-- Agrégats calculés à partir du statut des commandes : encaissé, en attente, remboursements enregistrés et commandes payées.
+- Agrégats calculés à partir du statut des commandes : encaissé, en attente, remboursements enregistrés et commandes payées. Le solde affiché déduit les remboursements enregistrés avant les dépenses saisies.
 - Saisie manuelle et suppression de dépenses, stockées en centimes dans SQLite.
 - L’interface qualifie le solde « après dépenses saisies » de montant brut, et avertit que frais non saisis, taxes, charges et revenus SaaS ne sont pas pris en compte. Ce n’est ni un compte de résultat ni un outil de comptabilité.
 

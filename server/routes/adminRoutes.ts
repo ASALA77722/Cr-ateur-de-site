@@ -52,7 +52,7 @@ adminRouter.get('/finances', (_req, res) => {
     payingClients: Number(totals.paying_clients),
     expenses: expenseRows,
     expensesCents: expenseTotalCents,
-    grossAfterRecordedExpensesCents: Math.round(Number(totals.received) * 100) - expenseTotalCents,
+    grossAfterRecordedExpensesCents: Math.round((Number(totals.received) - Number(totals.refunded)) * 100) - expenseTotalCents,
     subscriptionsAvailable: false,
     otherRevenueStreamsAvailable: false,
   });
