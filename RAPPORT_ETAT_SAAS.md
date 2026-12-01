@@ -40,7 +40,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 - Webhook Stripe : signature vérifiée, tolérance anti-rejeu de cinq minutes, prise en charge des signatures `v1` multiples lors d’une rotation de clé.
 - Une commande n’est marquée payée que si Stripe indique une session Checkout achevée et payée en EUR, avec l’identifiant de session enregistré et le montant exact attendu. L’écriture est idempotente pour les retries.
 - Après changement de mot de passe client, les autres sessions sont révoquées et la session courante conservée.
-- Tests unitaires permanents ajoutés pour les signatures webhook et exécutés dans la CI.
+- Cinq tests unitaires permanents couvrent les signatures webhook et le limiteur d’IP; exécutés dans la CI.
 
 ### Documentation et honnêteté produit
 - README et rapport explicitent la séparation entre serveur et GitHub Pages, les dépendances de déploiement, les limites de la version statique et les modules non activés.
@@ -49,12 +49,12 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 ## 3. Vérifications réellement exécutées
 
 Réussis sur le code livré :
-- `npm test` : 3 tests unitaires sur la signature Stripe (signature valide/rotation, signature expirée, signatures invalides ou mal formées).
+- `npm test` : 5 tests unitaires (3 cas de signature Stripe, 2 cas du limiteur d’IP).
 - `npm run typecheck`.
 - `npm run build` (bundle serveur et interface).
 - `GITHUB_PAGES=true VITE_STATIC_HOST=true npm run build`.
 - `git diff --check`.
-- Tests HTTP avec bases temporaires isolées : CRUD CRM et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe.
+- Tests HTTP avec bases temporaires isolées : CRUD CRM et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
 - Intégration continue et publication GitHub Pages après fusion : réussies. La CI émet un avertissement de dépréciation Node 20 dans des actions GitHub utilisant des actions dont la cible est Node 20, forcées à Node 24 par le runner.
 
 **Non testé** : paiement Stripe de bout en bout, webhook réellement reçu par Stripe, NOWPayments, envoi d’e-mails/webhooks externes, restauration d’une sauvegarde Supabase, fonctionnement avec stockage durable hébergeur, tests d’intrusion, tests navigateur/a11y automatisés ou revue juridique.
@@ -104,4 +104,4 @@ Priorités proposées, sous réserve des comptes et décisions requis :
 
 ## Références de livraison
 
-Les PR intégrées durant cette continuation : #22 CRM, #23 vue financière, #24 export, #25 sécurité webhook Stripe, #26 tests CI, #27 révocation des sessions. Vérifier les workflows GitHub avant chaque nouvelle mise en production; l’URL du site statique connue est <https://asala77722.github.io/Cr-ateur-de-site/>.
+Les PR intégrées durant cette continuation : #22 CRM, #23 vue financière, #24 export, #25 sécurité webhook Stripe, #26 tests CI, #27 révocation des sessions, #28 rapport d’audit, #29 correction remboursements, #30 protection des fichiers, #31 recherche CRM, #32 limites de requêtes, #33 expiration des liens fichiers. Vérifier les workflows GitHub avant chaque nouvelle mise en production; l’URL du site statique connue est <https://asala77722.github.io/Cr-ateur-de-site/>.
