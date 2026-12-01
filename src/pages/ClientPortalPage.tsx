@@ -33,6 +33,7 @@ import type {
   ActivityHistoryItem,
   CrmContact,
   CrmContactStatus,
+  ProjectTask,
   OrderRecord,
   QuoteRecord,
   SavedConfiguration,
@@ -73,6 +74,7 @@ export const ClientPortalPage: React.FC = () => {
   const [configurations, setConfigurations] = useState<SavedConfiguration[]>([]);
   const [quotes, setQuotes] = useState<QuoteRecord[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
+  const [clientProjectTasks, setClientProjectTasks] = useState<ProjectTask[]>([]);
   const [history, setHistory] = useState<ActivityHistoryItem[]>([]);
   const [fetching, setFetching] = useState(true);
   const [crmContacts, setCrmContacts] = useState<CrmContact[]>([]);
@@ -110,10 +112,12 @@ export const ClientPortalPage: React.FC = () => {
         quotes: QuoteRecord[];
         orders: OrderRecord[];
         history: ActivityHistoryItem[];
+        projectTasks: ProjectTask[];
       }>('/api/client/dashboard');
       setConfigurations(data.configurations);
       setQuotes(data.quotes);
       setOrders(data.orders);
+      setClientProjectTasks(data.projectTasks || []);
       setHistory(data.history);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Erreur chargement espace client.', 'error');
@@ -918,6 +922,7 @@ export const ClientPortalPage: React.FC = () => {
                           Paiement simple en Euros par Carte Bancaire (aucun compte crypto requis)
                         </div>
                       )}
+                      {clientProjectTasks.some(task=>task.orderId===ord.id)&&<div className="mt-3 rounded-xl border border-white/10 bg-black/15 p-3"><p className="text-xs font-semibold text-slate-200">Étapes partagées par l’équipe</p><ul className="mt-2 space-y-2">{clientProjectTasks.filter(task=>task.orderId===ord.id).map(task=><li key={task.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"><span className="text-slate-300">{task.title}{task.description&&<span className="block mt-0.5 text-[11px] text-slate-500">{task.description}</span>}</span><span className="shrink-0 text-slate-400">{task.status==='done'?'Terminée':task.status==='in_progress'?'En cours':'À venir'}{task.dueDate?` · ${new Date(`${task.dueDate}T00:00:00`).toLocaleDateString('fr-FR')}`:''}</span></li>)}</ul></div>}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">

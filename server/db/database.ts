@@ -189,6 +189,7 @@ export function initDatabase(): void {
       description TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'done')),
       due_date TEXT NOT NULL DEFAULT '',
+      visible_to_client INTEGER NOT NULL DEFAULT 0 CHECK (visible_to_client IN (0, 1)),
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -256,6 +257,10 @@ export function initDatabase(): void {
   );
   if (!crmColumns.has('lead_source')) db.exec(`ALTER TABLE crm_contacts ADD COLUMN lead_source TEXT NOT NULL DEFAULT ''`);
   if (!crmColumns.has('next_follow_up')) db.exec(`ALTER TABLE crm_contacts ADD COLUMN next_follow_up TEXT NOT NULL DEFAULT ''`);
+  const taskColumns = new Set(
+    (db.prepare(`PRAGMA table_info(project_tasks)`).all() as { name: string }[]).map((column) => column.name)
+  );
+  if (!taskColumns.has('visible_to_client')) db.exec(`ALTER TABLE project_tasks ADD COLUMN visible_to_client INTEGER NOT NULL DEFAULT 0 CHECK (visible_to_client IN (0, 1))`);
 
   const now = new Date().toISOString();
 
