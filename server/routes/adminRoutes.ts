@@ -34,6 +34,32 @@ export const adminRouter = Router();
 
 adminRouter.use(requireAdmin);
 
+adminRouter.get('/finances/export.csv', (_req, res) => {
+  const orders = db.prepare(`SELECT reference, project_name AS projectName, payment_status AS paymentStatus, amount, created_at AS createdAt FROM orders ORDER BY created_at ASC`).all() as unknown as Array<{reference:string;projectName:string;paymentStatus:string;amount:number;createdAt:string}>;
+  const expenses = db.prepare(`SELECT id, category, description, vendor, amount_cents AS amountCents, incurred_on AS incurredOn FROM platform_expenses ORDER BY incurred_on ASC, id ASC`).all() as unknown as Array<{id:number;category:string;description:string;vendor:string;amountCents:number;incurredOn:string}>;
+  const cell = (value: string | number) => {
+    let text = String(value ?? '');
+    if (typeof value === 'string' && /^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+  const euros = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
+  const rows: string[][] = [['date','reference','type','description','statut','flux_tresorerie_eur','montant_commande_eur']];
+  for (const order of orders) {
+    const amountCents = Math.round(Number(order.amount) * 100);
+    const cashCents = order.paymentStatus === 'paid' ? amountCents : order.paymentStatus === 'refunded' ? -amountCents : 0;
+    rows.push([order.createdAt, order.reference, 'commande', order.projectName, order.paymentStatus, euros(cashCents), euros(amountCents)]);
+  }
+  for (const expense of expenses) {
+    rows.push([expense.incurredOn, `EXP-${expense.id}`, `dépense · ${expense.category}`, expense.description + (expense.vendor ? ` — ${expense.vendor}` : ''), 'saisie manuelle', euros(-expense.amountCents), '']);
+  }
+  const csvContent = rows.map((row) => row.map((value, index) => index >= 5 && /^-?\d+(,\d{2})?$/.test(value) ? `"${value}"` : cell(value)).join(';')).join('\r\n');
+  const csv = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(csvContent, 'utf8')]);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="atelier-vecteur-flux-financiers-${new Date().toISOString().slice(0,10)}.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(csv);
+});
+
 adminRouter.get('/finances', (_req, res) => {
   const totals = db.prepare(`SELECT
     COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN amount ELSE 0 END), 0) AS received,

@@ -27,7 +27,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 
 ### Vue financière administrateur
 - Agrégats calculés à partir du statut des commandes : encaissé, en attente, remboursements enregistrés et commandes payées. Le solde affiché déduit les remboursements enregistrés avant les dépenses saisies.
-- Saisie manuelle et suppression de dépenses, stockées en centimes dans SQLite.
+- Saisie manuelle et suppression de dépenses, stockées en centimes dans SQLite; export CSV admin UTF-8 pour les commandes et frais enregistrés, avec neutralisation des cellules textuelles de formule.
 - L’interface qualifie le solde « après dépenses saisies » de montant brut, et avertit que frais non saisis, taxes, charges et revenus SaaS ne sont pas pris en compte. Les remboursements sont suivis au niveau du statut complet de la commande (pas de remboursement partiel chiffré). Ce n’est ni un compte de résultat ni un outil de comptabilité.
 
 ### Export des données personnelles
@@ -55,7 +55,7 @@ Réussis sur le code livré :
 - `GITHUB_PAGES=true VITE_STATIC_HOST=true npm run build`.
 - `git diff --check`.
 - `npm audit` et `npm audit --omit=dev` : zéro vulnérabilité signalée dans l’arbre verrouillé au moment du contrôle; ce résultat n’est pas un audit de code/exécution.
-- Tests HTTP avec bases temporaires isolées : CRUD CRM, migration de table CRM préexistante sans perte, validation/export des dates de relance et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
+- Tests HTTP avec bases temporaires isolées : CRUD CRM, migration de table CRM préexistante sans perte, validation/export des dates de relance et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export CSV admin vérifié avec BOM, formule neutralisée et montants; export JSON authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
 - Intégration continue et publication GitHub Pages après fusion : réussies. La CI émet un avertissement de dépréciation Node 20 dans des actions GitHub utilisant des actions dont la cible est Node 20, forcées à Node 24 par le runner.
 
 **Non testé** : paiement Stripe de bout en bout, webhook réellement reçu par Stripe, NOWPayments, envoi d’e-mails/webhooks externes, restauration d’une sauvegarde Supabase, fonctionnement avec stockage durable hébergeur, tests d’intrusion, tests navigateur/a11y automatisés ou revue juridique.
