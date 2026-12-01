@@ -18,6 +18,7 @@ import type {
   DesignTemplate,
   FeatureCatalogItem,
   InternalNote,
+  PlatformExpense,
   OrderRecord,
   PricingTier,
   QuoteRecord,
@@ -31,6 +32,63 @@ import type {
 export const adminRouter = Router();
 
 adminRouter.use(requireAdmin);
+
+adminRouter.get('/finances', (_req, res) => {
+  const totals = db.prepare(`SELECT
+    COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN amount ELSE 0 END), 0) AS received,
+    COALESCE(SUM(CASE WHEN payment_status = 'refunded' THEN amount ELSE 0 END), 0) AS refunded,
+    COALESCE(SUM(CASE WHEN payment_status NOT IN ('paid', 'refunded') AND order_status != 'cancelled' THEN amount ELSE 0 END), 0) AS pending,
+    COUNT(CASE WHEN payment_status = 'paid' THEN 1 END) AS paid_orders,
+    COUNT(DISTINCT CASE WHEN payment_status = 'paid' THEN user_id END) AS paying_clients
+    FROM orders`).get() as { received: number; refunded: number; pending: number; paid_orders: number; paying_clients: number };
+  const expenseRows = db.prepare(`SELECT id, category, description, vendor, amount_cents AS amountCents, incurred_on AS incurredOn, created_at AS createdAt FROM platform_expenses ORDER BY incurred_on DESC, id DESC`).all() as unknown as PlatformExpense[];
+  const expenseTotalCents = expenseRows.reduce((sum, expense) => sum + expense.amountCents, 0);
+  res.json({
+    currency: getSiteSettings().currencySymbol,
+    receivedCents: Math.round(Number(totals.received) * 100),
+    pendingCents: Math.round(Number(totals.pending) * 100),
+    refundedCents: Math.round(Number(totals.refunded) * 100),
+    paidOrders: Number(totals.paid_orders),
+    payingClients: Number(totals.paying_clients),
+    expenses: expenseRows,
+    expensesCents: expenseTotalCents,
+    grossAfterRecordedExpensesCents: Math.round(Number(totals.received) * 100) - expenseTotalCents,
+    subscriptionsAvailable: false,
+    otherRevenueStreamsAvailable: false,
+  });
+});
+
+adminRouter.post('/finances/expenses', (req, res) => {
+  const category = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+  const vendor = typeof req.body?.vendor === 'string' ? req.body.vendor.trim() : '';
+  const amountCents = Number(req.body?.amountCents);
+  const incurredOn = typeof req.body?.incurredOn === 'string' ? req.body.incurredOn.trim() : '';
+  if (!category || category.length > 60 || !description || description.length > 180 || vendor.length > 160) {
+    res.status(400).json({ error: 'Catégorie, description ou fournisseur invalide.' }); return;
+  }
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > 100_000_000) {
+    res.status(400).json({ error: 'Le montant doit être positif et inférieur ou égal à 1 000 000 €.' }); return;
+  }
+  const parsedDate = new Date(`${incurredOn}T00:00:00.000Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(incurredOn) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== incurredOn) {
+    res.status(400).json({ error: 'Date de dépense invalide.' }); return;
+  }
+  const createdAt = new Date().toISOString();
+  const result = db.prepare(`INSERT INTO platform_expenses (created_by, category, description, vendor, amount_cents, incurred_on, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(req.user!.id, category, description, vendor, amountCents, incurredOn, createdAt);
+  logUserActivity(req.user!.id, 'platform_expense_created', `Dépense enregistrée : ${description}`, `${amountCents} centimes`, `EXP-${result.lastInsertRowid}`);
+  res.status(201).json({ ok: true, id: Number(result.lastInsertRowid) });
+});
+
+adminRouter.delete('/finances/expenses/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: 'Identifiant invalide.' }); return; }
+  const result = db.prepare(`DELETE FROM platform_expenses WHERE id = ?`).run(id);
+  if (Number(result.changes) === 0) { res.status(404).json({ error: 'Dépense introuvable.' }); return; }
+  logUserActivity(req.user!.id, 'platform_expense_deleted', 'Dépense supprimée', `EXP-${id}`);
+  res.json({ ok: true });
+});
 
 adminRouter.get('/overview', (_req, res) => {
   const clientRows = db

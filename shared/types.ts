@@ -403,6 +403,16 @@ export interface OrderRecord {
   updatedAt: string;
 }
 
+export interface PlatformExpense {
+  id: number;
+  category: string;
+  description: string;
+  vendor: string;
+  amountCents: number;
+  incurredOn: string;
+  createdAt: string;
+}
+
 export interface InternalNote {
   id: number;
   entityType: 'quote' | 'order' | 'client';
