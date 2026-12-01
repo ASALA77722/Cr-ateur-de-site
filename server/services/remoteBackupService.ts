@@ -69,13 +69,19 @@ async function downloadObject(url: string, key: string, objectPath: string): Pro
 }
 
 async function listUploadedObjects(url: string, key: string): Promise<string[]> {
-  const response = await fetch(`${url}/storage/v1/object/list/${encodeURIComponent(BUCKET)}`, {
-    method: 'POST', headers: headers(key, true),
-    body: JSON.stringify({ prefix: 'uploads', limit: 1000, offset: 0, sortBy: { column: 'name', order: 'asc' } }),
-  });
-  if (!response.ok) throw new Error(`Lecture des fichiers sauvegardés impossible (${response.status}).`);
-  const rows = await response.json() as Array<{ name?: string; id?: string | null }>;
-  return rows.filter((row) => row.name && row.id !== null).map((row) => row.name!);
+  const pageSize = 1000;
+  const names: string[] = [];
+  for (let offset = 0; offset < 1_000_000; offset += pageSize) {
+    const response = await fetch(`${url}/storage/v1/object/list/${encodeURIComponent(BUCKET)}`, {
+      method: 'POST', headers: headers(key, true),
+      body: JSON.stringify({ prefix: 'uploads', limit: pageSize, offset, sortBy: { column: 'name', order: 'asc' } }),
+    });
+    if (!response.ok) throw new Error(`Lecture des fichiers sauvegardés impossible (${response.status}).`);
+    const rows = await response.json() as Array<{ name?: string; id?: string | null }>;
+    names.push(...rows.filter((row) => row.name && row.id !== null).map((row) => row.name!));
+    if (rows.length < pageSize) return names;
+  }
+  throw new Error('Trop de fichiers dans le bucket pour une restauration sûre; réduire le volume ou restaurer par lots.');
 }
 
 /** Restore the last private snapshot before importing/opening the local SQLite database. */

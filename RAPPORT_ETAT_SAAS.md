@@ -12,7 +12,7 @@ Fonctions déjà présentes avant cette série : vitrine, modèles de sites, con
 
 Points de risque et limites confirmés dans les fichiers de configuration/documents :
 - Le service Render déclaré est sur offre gratuite et sans volume persistant défini. La base locale et les fichiers peuvent être perdus lors d’un redémarrage/déploiement.
-- Les sauvegardes distantes Supabase sont inactives tant que `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` ne sont pas configurées. Un snapshot périodique n’est pas une base distante ni une garantie sans perte.
+- Les sauvegardes distantes Supabase sont inactives tant que `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` ne sont pas configurées. La restauration parcourt les pages de fichiers; un snapshot périodique n’est pas une base distante ni une garantie sans perte.
 - Stripe et NOWPayments nécessitent des clés et des tests en mode adéquat; aucun compte/secret n’a été configuré ou utilisé ici.
 - L’export JSON du compte exclut les fichiers téléversés. Les nouveaux téléversements sont servis par URL porteuse avec jeton aléatoire, hashé côté serveur; les répertoires ne sont plus servis en accès statique et les documents actifs sont forcés au téléchargement. Toute personne qui détient un tel lien peut toutefois ouvrir le fichier pendant sept jours; ensuite un propriétaire authentifié ou une démo publique active peut toujours y accéder. La révocation immédiate et la suppression des fichiers ne sont pas encore disponibles. Rétention, effacement, récupération du mot de passe, mentions légales et politique de confidentialité restent à finaliser.
 - La tarification de prestations demeure configurable et indicative; un devis accepté et les modalités contractuelles restent à confirmer avant engagement.
@@ -54,6 +54,7 @@ Réussis sur le code livré :
 - `npm run build` (bundle serveur et interface).
 - `GITHUB_PAGES=true VITE_STATIC_HOST=true npm run build`.
 - `git diff --check`.
+- `npm audit` et `npm audit --omit=dev` : zéro vulnérabilité signalée dans l’arbre verrouillé au moment du contrôle; ce résultat n’est pas un audit de code/exécution.
 - Tests HTTP avec bases temporaires isolées : CRUD CRM et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
 - Intégration continue et publication GitHub Pages après fusion : réussies. La CI émet un avertissement de dépréciation Node 20 dans des actions GitHub utilisant des actions dont la cible est Node 20, forcées à Node 24 par le runner.
 
