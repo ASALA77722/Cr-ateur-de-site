@@ -140,16 +140,21 @@ publicRouter.post('/uploads', (req, res) => {
     const category: UploadedDocument['category'] =
       rawCategory === 'logo' || rawCategory === 'photo' ? rawCategory : 'document';
 
-    const uploaded: UploadedDocument[] = files.map((f) => ({
-      id: crypto.randomUUID(),
-      originalName: Buffer.from(f.originalname, 'latin1').toString('utf8'),
-      fileName: f.filename,
-      mimeType: f.mimetype,
-      size: f.size,
-      url: `/uploads/${f.filename}`,
-      category,
-      uploadedAt: new Date().toISOString(),
-    }));
+    const uploaded: UploadedDocument[] = files.map((f) => {
+      const accessToken = crypto.randomBytes(32).toString('hex');
+      db.prepare(`INSERT INTO uploaded_files (file_name, access_token_hash, created_at) VALUES (?, ?, ?)`)
+        .run(f.filename, crypto.createHash('sha256').update(accessToken).digest('hex'), new Date().toISOString());
+      return {
+        id: crypto.randomUUID(),
+        originalName: Buffer.from(f.originalname, 'latin1').toString('utf8'),
+        fileName: f.filename,
+        mimeType: f.mimetype,
+        size: f.size,
+        url: `/api/files/${f.filename}?token=${accessToken}`,
+        category,
+        uploadedAt: new Date().toISOString(),
+      };
+    });
 
     res.status(201).json({ files: uploaded });
   });

@@ -14,7 +14,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 - Le service Render déclaré est sur offre gratuite et sans volume persistant défini. La base locale et les fichiers peuvent être perdus lors d’un redémarrage/déploiement.
 - Les sauvegardes distantes Supabase sont inactives tant que `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` ne sont pas configurées. Un snapshot périodique n’est pas une base distante ni une garantie sans perte.
 - Stripe et NOWPayments nécessitent des clés et des tests en mode adéquat; aucun compte/secret n’a été configuré ou utilisé ici.
-- L’export JSON du compte exclut les fichiers téléversés. Rétention, effacement, récupération du mot de passe, mentions légales et politique de confidentialité restent à finaliser.
+- L’export JSON du compte exclut les fichiers téléversés. Les nouveaux téléversements sont servis par URL porteuse avec jeton aléatoire, hashé côté serveur; les répertoires ne sont plus servis en accès statique et les documents actifs sont forcés au téléchargement. Toute personne qui détient un tel lien peut toutefois ouvrir le fichier; prévoir expiration/révocation et export/suppression des fichiers. Rétention, effacement, récupération du mot de passe, mentions légales et politique de confidentialité restent à finaliser.
 - La tarification de prestations demeure configurable et indicative; un devis accepté et les modalités contractuelles restent à confirmer avant engagement.
 
 ## 2. Changements réalisés et intégrés à `main`
