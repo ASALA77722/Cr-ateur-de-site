@@ -5,6 +5,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
   Wallet,
   ExternalLink,
   Eye,
@@ -110,6 +111,7 @@ export const AdminPage: React.FC = () => {
   const [loadingData, setLoadingData] = useState(false);
   const [finances, setFinances] = useState<AdminFinanceResponse | null>(null);
   const [financeLoading, setFinanceLoading] = useState(false);
+  const [financeExporting, setFinanceExporting] = useState(false);
   const [expenseSaving, setExpenseSaving] = useState(false);
   const [expenseForm, setExpenseForm] = useState({ category: 'Hébergement', description: '', vendor: '', amount: '', incurredOn: new Date().toISOString().slice(0, 10) });
 
@@ -220,6 +222,31 @@ export const AdminPage: React.FC = () => {
   useEffect(() => {
     if (user?.role === 'admin' && tab === 'finances') void loadFinances();
   }, [user, tab, loadFinances]);
+
+  const handleExportFinances = async () => {
+    setFinanceExporting(true);
+    try {
+      const response = await fetch('/api/admin/finances/export.csv', { credentials: 'same-origin' });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        throw new Error(payload.error || `Export impossible (${response.status}).`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `atelier-vecteur-flux-financiers-${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      showToast('Export CSV téléchargé.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Export financier impossible.', 'error');
+    } finally {
+      setFinanceExporting(false);
+    }
+  };
 
   const handleAddExpense = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -653,7 +680,7 @@ export const AdminPage: React.FC = () => {
           {tab === 'finances' && (
             <section className="space-y-6">
               {financeLoading && !finances ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-indigo-400"/></div> : finances && <>
-                <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-display text-xl font-bold text-white">Finances issues des données enregistrées</h2><p className="mt-1 text-xs text-slate-400">Les commandes payées viennent du statut de paiement enregistré. Ce tableau n’est ni une comptabilité ni un calcul de bénéfice net.</p></div><button type="button" onClick={()=>void loadFinances()} className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300">Actualiser</button></div>
+                <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-display text-xl font-bold text-white">Finances issues des données enregistrées</h2><p className="mt-1 text-xs text-slate-400">Les commandes payées viennent du statut de paiement enregistré. Ce tableau n’est ni une comptabilité ni un calcul de bénéfice net.</p></div><div className="flex gap-2"><button type="button" onClick={()=>void handleExportFinances()} disabled={financeExporting} className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300 disabled:opacity-50 inline-flex items-center gap-1.5">{financeExporting?<Loader2 className="w-3.5 h-3.5 animate-spin"/>:<Download className="w-3.5 h-3.5"/>}Exporter CSV</button><button type="button" onClick={()=>void loadFinances()} className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300">Actualiser</button></div></div>
                 <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-3">
                   {[
                     {label:'Paiements confirmés', value:finances.receivedCents, note:`${finances.paidOrders} commande(s) réglée(s)`},
