@@ -238,6 +238,8 @@ authRouter.put('/profile', requireAuth, (req, res) => {
       return;
     }
     db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(hashPassword(newPassword), user.id);
+    const currentToken = req.cookies?.[SESSION_COOKIE_NAME];
+    db.prepare(`DELETE FROM sessions WHERE user_id = ? AND token != ?`).run(user.id, typeof currentToken === 'string' ? currentToken : '');
   }
 
   db.prepare(`UPDATE users SET full_name = ?, company_name = ?, phone = ? WHERE id = ?`).run(
