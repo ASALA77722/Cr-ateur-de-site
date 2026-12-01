@@ -14,7 +14,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 - Le service Render déclaré est sur offre gratuite et sans volume persistant défini. La base locale et les fichiers peuvent être perdus lors d’un redémarrage/déploiement.
 - Les sauvegardes distantes Supabase sont inactives tant que `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` ne sont pas configurées. La restauration parcourt les pages de fichiers; un snapshot périodique n’est pas une base distante ni une garantie sans perte.
 - Stripe et NOWPayments nécessitent des clés et des tests en mode adéquat; aucun compte/secret n’a été configuré ou utilisé ici.
-- L’export JSON du compte exclut les fichiers téléversés. Les nouveaux téléversements sont servis par URL porteuse avec jeton aléatoire, hashé côté serveur; les répertoires ne sont plus servis en accès statique et les documents actifs sont forcés au téléchargement. Toute personne qui détient un tel lien peut toutefois ouvrir le fichier pendant sept jours; ensuite un propriétaire authentifié ou une démo publique active peut toujours y accéder. La révocation immédiate et la suppression des fichiers ne sont pas encore disponibles. Rétention, effacement, récupération du mot de passe, mentions légales et politique de confidentialité restent à finaliser.
+- L’export JSON du compte exclut les binaires téléversés (leurs références peuvent apparaître dans les configurations). Les nouveaux téléversements sont servis par URL porteuse avec jeton aléatoire, hashé côté serveur; les répertoires ne sont plus servis en accès statique et les documents actifs sont forcés au téléchargement. Toute personne qui détient un tel lien peut toutefois ouvrir le fichier pendant sept jours; ensuite un propriétaire authentifié ou une démo publique active peut toujours y accéder. La révocation immédiate et la suppression des fichiers ne sont pas encore disponibles. Rétention, effacement, récupération du mot de passe, mentions légales et politique de confidentialité restent à finaliser.
 - La tarification de prestations demeure configurable et indicative; un devis accepté et les modalités contractuelles restent à confirmer avant engagement.
 
 ## 2. Changements réalisés et intégrés à `main`
@@ -33,7 +33,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 ### Export des données personnelles
 - Endpoint authentifié fournissant un JSON de profil, configurations, devis, commandes, contacts CRM et historique.
 - Réponse marquée `no-store`; aucun hash de mot de passe, identifiant de session ou identifiant de session Stripe n’est inclus.
-- Bouton de téléchargement dans le profil client. Le JSON indique explicitement que les fichiers téléversés ne sont pas compris.
+- Bouton de téléchargement dans le profil client. Le JSON indique explicitement que les binaires des fichiers téléversés sont exclus; les métadonnées et références intégrées à une configuration peuvent rester dans l’export.
 
 ### Durcissement des paiements, sessions et requêtes publiques
 - Limites de requêtes en mémoire par IP pour les tentatives login/admin, inscriptions et téléversements; en-têtes `RateLimit-*` et réponse 429 après seuil. Ces compteurs se réinitialisent au redémarrage et ne remplacent pas un WAF/limiteur distribué.
@@ -105,4 +105,4 @@ Priorités proposées, sous réserve des comptes et décisions requis :
 
 ## Références de livraison
 
-Les PR intégrées durant cette continuation : #22 CRM, #23 vue financière, #24 export, #25 sécurité webhook Stripe, #26 tests CI, #27 révocation des sessions, #28 rapport d’audit, #29 correction remboursements, #30 protection des fichiers, #31 recherche CRM, #32 limites de requêtes, #33 expiration des liens fichiers. Vérifier les workflows GitHub avant chaque nouvelle mise en production; l’URL du site statique connue est <https://asala77722.github.io/Cr-ateur-de-site/>.
+Les PR intégrées durant cette continuation : #22 CRM, #23 vue financière, #24 export, #25 sécurité webhook Stripe, #26 tests CI, #27 révocation des sessions, #28 rapport d’audit, #29 correction remboursements, #30 protection des fichiers, #31 recherche CRM, #32 limites de requêtes, #33 expiration des liens fichiers, #34 rapport actualisé, #35 pagination sauvegardes, #36 tests financier/remboursements, #37 relances CRM, #38 export CSV financier. Vérifier les workflows GitHub avant chaque nouvelle mise en production; l’URL du site statique connue est <https://asala77722.github.io/Cr-ateur-de-site/>.
