@@ -27,6 +27,7 @@ import type {
   ActivityHistoryItem,
   CrmContact,
   CrmContactStatus,
+  ProjectTask,
   OrderRecord,
   QuoteRecord,
   SavedConfiguration,
@@ -213,11 +214,24 @@ clientRouter.get('/dashboard', requireAuth, async (req, res) => {
     )
     .all(userId) as unknown as ActivityHistoryItem[];
 
+  const visibleTaskRows = db.prepare(`SELECT t.id, t.order_id, o.reference AS orderReference, o.project_name AS projectName,
+      u.full_name AS clientName, t.title, t.description, t.status, t.due_date, t.visible_to_client, t.created_at, t.updated_at
+    FROM project_tasks t JOIN orders o ON o.id = t.order_id JOIN users u ON u.id = o.user_id
+    WHERE o.user_id = ? AND t.visible_to_client = 1
+    ORDER BY CASE WHEN t.due_date = '' THEN 1 ELSE 0 END, t.due_date ASC, t.created_at DESC`).all(userId) as unknown as Array<{
+      id:number; order_id:number; orderReference:string; projectName:string; clientName:string; title:string; description:string;
+      status:ProjectTask['status']; due_date:string; visible_to_client:number; created_at:string; updated_at:string;
+    }>;
+  const projectTasks: ProjectTask[] = visibleTaskRows.map(task => ({ id:task.id, orderId:task.order_id, orderReference:task.orderReference,
+    projectName:task.projectName, clientName:task.clientName, title:task.title, description:task.description,
+    status:task.status, dueDate:task.due_date, visibleToClient:Boolean(task.visible_to_client), createdAt:task.created_at, updatedAt:task.updated_at }));
+
   res.json({
     configurations: configRows.map(mapConfigRow),
     quotes: quoteRows.map(mapQuoteRow),
     orders: orderRows.map(mapOrderRow),
     history,
+    projectTasks,
   });
 });
 

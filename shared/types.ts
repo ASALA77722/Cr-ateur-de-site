@@ -415,6 +415,7 @@ export interface ProjectTask {
   description: string;
   status: ProjectTaskStatus;
   dueDate: string;
+  visibleToClient: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -33,7 +33,8 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 ### Tâches internes de projets
 - Table SQLite rattachée aux commandes; créer, lister, mettre à jour le statut et supprimer les tâches, avec échéances et validation des dates.
 - Vue admin avec commande/client associés, échéances en retard mises en évidence et statuts « à faire / en cours / terminée ».
-- Périmètre interne : les clients ne voient pas ces tâches, seulement la progression globale de leurs commandes. Pas de commentaires, dépendances, notifications ou gestion d’équipe.
+- Les tâches sont privées par défaut; l’administrateur peut choisir de partager une tâche au client associé à la commande, qui la voit alors dans son suivi. Le filtre serveur limite les tâches partagées au propriétaire de la commande.
+- Pas de commentaires, dépendances, notifications ou gestion d’équipe.
 
 ### Export des données personnelles
 - Endpoint authentifié fournissant un JSON de profil, configurations, devis, commandes, contacts CRM et historique.
@@ -60,7 +61,7 @@ Réussis sur le code livré :
 - `GITHUB_PAGES=true VITE_STATIC_HOST=true npm run build`.
 - `git diff --check`.
 - `npm audit` et `npm audit --omit=dev` : zéro vulnérabilité signalée dans l’arbre verrouillé au moment du contrôle; ce résultat n’est pas un audit de code/exécution.
-- Tests HTTP avec bases temporaires isolées : CRUD CRM, migration de table CRM préexistante sans perte, validation/export des dates de relance et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export CSV admin vérifié avec BOM, formule neutralisée et montants; export JSON authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; CRUD des tâches admin liées à une commande et refus d’accès non authentifié; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
+- Tests HTTP avec bases temporaires isolées : CRUD CRM, migration de table CRM préexistante sans perte, validation/export des dates de relance et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export CSV admin vérifié avec BOM, formule neutralisée et montants; export JSON authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; CRUD des tâches admin liées à une commande, refus d’accès non authentifié et vérification tâches partagées/privées côté propriétaire; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
 - Intégration continue et publication GitHub Pages après fusion : réussies. La CI émet un avertissement de dépréciation Node 20 dans des actions GitHub utilisant des actions dont la cible est Node 20, forcées à Node 24 par le runner.
 
 **Non testé** : paiement Stripe de bout en bout, webhook réellement reçu par Stripe, NOWPayments, envoi d’e-mails/webhooks externes, restauration d’une sauvegarde Supabase, fonctionnement avec stockage durable hébergeur, tests d’intrusion, tests navigateur/a11y automatisés ou revue juridique.
