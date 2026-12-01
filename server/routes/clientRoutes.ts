@@ -149,6 +149,31 @@ function mapOrderRow(row: {
   };
 }
 
+clientRouter.get('/privacy/export', requireAuth, (req, res) => {
+  const userId = req.user!.id;
+  const user = db.prepare(`SELECT email, full_name AS fullName, company_name AS companyName, phone, created_at AS createdAt FROM users WHERE id = ?`).get(userId);
+  const configurations = db.prepare(`SELECT id, name, status, data_json, estimated_total AS estimatedTotal, recommended_tier AS recommendedTier, created_at AS createdAt, updated_at AS updatedAt FROM configurations WHERE user_id = ? ORDER BY created_at`).all(userId) as unknown as Array<Record<string, unknown> & { data_json: string }>;
+  const quotes = db.prepare(`SELECT reference, project_name AS projectName, config_snapshot_json, estimated_total AS estimatedTotal, final_price AS finalPrice, client_message AS clientMessage, desired_deadline AS desiredDeadline, admin_proposal_note AS proposalNote, status, created_at AS createdAt, updated_at AS updatedAt FROM quotes WHERE user_id = ? ORDER BY created_at`).all(userId) as unknown as Array<Record<string, unknown> & { config_snapshot_json: string }>;
+  const orders = db.prepare(`SELECT reference, project_name AS projectName, config_snapshot_json, amount, order_status AS status, payment_status AS paymentStatus, progress_percent AS progressPercent, staging_url AS stagingUrl, delivery_notes AS deliveryNotes, created_at AS createdAt, updated_at AS updatedAt FROM orders WHERE user_id = ? ORDER BY created_at`).all(userId) as unknown as Array<Record<string, unknown> & { config_snapshot_json: string }>;
+  const contacts = db.prepare(`SELECT name, company, email, phone, status, notes, created_at AS createdAt, updated_at AS updatedAt FROM crm_contacts WHERE user_id = ? ORDER BY created_at`).all(userId);
+  const activity = db.prepare(`SELECT action_type AS action, title, details, entity_ref AS reference, created_at AS createdAt FROM activity_logs WHERE user_id = ? ORDER BY created_at`).all(userId);
+  const data = {
+    format: 'Atelier Vecteur — export des données personnelles',
+    exportedAt: new Date().toISOString(),
+    account: user,
+    configurations: configurations.map(({ data_json, ...row }) => ({ ...row, data: JSON.parse(data_json) })),
+    quotes: quotes.map(({ config_snapshot_json, ...row }) => ({ ...row, configurationSnapshot: JSON.parse(config_snapshot_json) })),
+    orders: orders.map(({ config_snapshot_json, ...row }) => ({ ...row, configurationSnapshot: JSON.parse(config_snapshot_json) })),
+    crmContacts: contacts,
+    activityHistory: activity,
+    note: 'Cet export couvre les données applicatives présentes dans le compte. Les fichiers téléversés sont fournis séparément et ne sont pas inclus dans ce JSON.',
+  };
+  logUserActivity(userId, 'personal_data_exported', 'Export de mes données personnelles', 'Export JSON du compte demandé.');
+  res.setHeader('Content-Disposition', `attachment; filename="atelier-vecteur-donnees-${new Date().toISOString().slice(0, 10)}.json"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json(data);
+});
+
 clientRouter.get('/dashboard', requireAuth, async (req, res) => {
   const userId = req.user!.id;
 

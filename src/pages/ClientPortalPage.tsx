@@ -6,6 +6,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
   ExternalLink,
   Eye,
   FileText,
@@ -40,7 +41,7 @@ import type {
 } from '../../shared/types';
 import { LiveSitePreview } from '../components/preview/LiveSitePreview';
 import { usePlatform } from '../context/PlatformContext';
-import { ApiError, apiRequest, uploadFiles } from '../lib/api';
+import { ApiError, apiRequest, IS_STATIC_HOST, uploadFiles } from '../lib/api';
 
 type ClientTab =
   | 'overview'
@@ -97,6 +98,7 @@ export const ClientPortalPage: React.FC = () => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     setFetching(true);
@@ -290,6 +292,31 @@ export const ClientPortalPage: React.FC = () => {
     } finally {
       setBusyActionId(null);
       e.target.value = '';
+    }
+  };
+
+  const handleExportPersonalData = async () => {
+    if (IS_STATIC_HOST) {
+      showToast('L’export des données nécessite le serveur sécurisé; il n’est pas disponible sur GitHub Pages.', 'error');
+      return;
+    }
+    setExportingData(true);
+    try {
+      const data = await apiRequest<Record<string, unknown>>('/api/client/privacy/export');
+      const file = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(file);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `atelier-vecteur-donnees-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+      showToast('Export de vos données téléchargé.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Export impossible.', 'error');
+    } finally {
+      setExportingData(false);
     }
   };
 
@@ -1078,6 +1105,14 @@ export const ClientPortalPage: React.FC = () => {
                 {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>Enregistrer mes modifications</span>
               </button>
+              <div className="pt-4 mt-2 border-t border-white/10 space-y-2">
+                <h3 className="text-sm font-semibold text-white">Confidentialité et données</h3>
+                <p className="text-xs leading-relaxed text-slate-400">Téléchargez une copie JSON des données de compte, configurations, devis, commandes, contacts CRM et activités actuellement enregistrées. Les fichiers téléversés ne sont pas inclus.</p>
+                <button type="button" onClick={() => void handleExportPersonalData()} disabled={exportingData || IS_STATIC_HOST} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm text-slate-200 hover:bg-white/[.05] disabled:opacity-50 inline-flex items-center gap-2">
+                  {exportingData ? <Loader2 className="w-4 h-4 animate-spin"/> : <Download className="w-4 h-4"/>}
+                  {IS_STATIC_HOST ? 'Export indisponible sur cette version' : 'Télécharger mes données'}
+                </button>
+              </div>
             </form>
           )}
         </>

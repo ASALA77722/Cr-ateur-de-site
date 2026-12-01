@@ -9,6 +9,7 @@ Application web existante de création de sites sur mesure, complétée par un p
 - Site vitrine, démonstrations de modèles et configurateur multi-étapes avec aperçu responsive, champs de brief, prix estimé et envoi de demande.
 - Comptes client et espace de suivi pour configurations, devis, commandes et activités; console d’administration protégée par rôle pour le catalogue et les projets.
 - Carnet CRM de base réservé aux comptes authentifiés : création, consultation, modification, statut et suppression des contacts, avec isolation des données par utilisateur.
+- Export JSON des données applicatives du compte (profil, configurations, devis, commandes, CRM, historique) depuis l’espace client; les fichiers téléversés ne sont pas inclus.
 - Vue financière administrateur calculée depuis les commandes payées/en attente/remboursées, avec saisie manuelle des dépenses; le solde affiché n’est pas un bénéfice net et les revenus SaaS non intégrés sont signalés comme non mesurés.
 - Téléversement de documents avec limites de taille/extensions; journalisation métier dans SQLite.
 - Connecteur Stripe Checkout et endpoint de webhook signé préparés. Ils ne sont utilisables qu’après configuration et test avec les clés correspondantes.
