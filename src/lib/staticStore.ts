@@ -152,95 +152,11 @@ export async function handleStaticApiRequest<T>(
   }
 
   if (path === '/api/public/quote-request' && method === 'POST') {
-    const rawCompany = String(body.companyName || '').trim();
-    const rawContact = String(body.contactName || '').trim();
-    const rawEmail = String(body.email || '').trim().toLowerCase();
-    const rawPhone = String(body.phone || '').trim();
-    const rawSector = String(body.sector || '').trim();
-    const desiredDeadline = String(body.desiredDeadline || 'À définir ensemble').trim();
-    const clientMessage = String(body.clientMessage || '').trim();
-
-    if (!rawCompany || !rawContact || !rawEmail) {
-      throw new ApiError('Veuillez renseigner les informations principales du projet.', 400);
-    }
-
-    const incoming = body.data as SiteConfigurationData | undefined;
-    const baseCfg =
-      incoming && incoming.siteType && incoming.designStyle && Array.isArray(incoming.pages)
-        ? incoming
-        : createDefaultConfiguration();
-
-    const mergedConfig: SiteConfigurationData = {
-      ...baseCfg,
-      company: {
-        ...baseCfg.company,
-        companyName: rawCompany || baseCfg.company.companyName,
-        contactName: rawContact || baseCfg.company.contactName,
-        email: rawEmail || baseCfg.company.email,
-        phone: rawPhone || baseCfg.company.phone,
-        sector: rawSector || baseCfg.company.sector,
-      },
-    };
-
-    let targetUser =
-      currentUser || db.users.find((u) => u.email.toLowerCase() === rawEmail) || null;
-    if (!targetUser) {
-      targetUser = {
-        id: db.users.length + 1,
-        email: rawEmail,
-        passwordHash: await sha256Hex(`${Date.now()}-${Math.random()}`),
-        fullName: rawContact,
-        companyName: rawCompany,
-        phone: rawPhone,
-        role: 'client',
-        createdAt: now,
-      };
-      db.users.push(targetUser);
-    }
-
-    const breakdown = calculatePriceBreakdown(
-      mergedConfig,
-      db.pricingTiers,
-      db.designs,
-      db.features
+    throw new ApiError(
+      'La version statique ne transmet pas les demandes. Utilisez le formulaire e-mail pour envoyer votre brief.',
+      503,
+      'STATIC_QUOTE_UNAVAILABLE'
     );
-
-    const cfgId = db.configurations.length + 1;
-    const projectName = String(body.projectName || '').trim() || rawCompany;
-    db.configurations.unshift({
-      id: cfgId,
-      userId: targetUser.id,
-      name: projectName,
-      status: 'quoted',
-      data: mergedConfig,
-      estimatedTotal: breakdown.estimatedTotal,
-      recommendedTier: breakdown.recommendedTier.slug,
-      createdAt: now,
-      updatedAt: now,
-    });
-
-    const quoteId = db.quotes.length + 1;
-    const reference = `DEV-${new Date().getUTCFullYear()}-${String(quoteId).padStart(4, '0')}`;
-    const quote: QuoteRecord = {
-      id: quoteId,
-      reference,
-      userId: targetUser.id,
-      configurationId: cfgId,
-      projectName,
-      configSnapshot: mergedConfig,
-      estimatedTotal: breakdown.estimatedTotal,
-      finalPrice: null,
-      clientMessage,
-      desiredDeadline,
-      adminProposalNote: '',
-      status: 'pending',
-      createdAt: now,
-      updatedAt: now,
-    };
-    db.quotes.unshift(quote);
-    logAct(db, targetUser.id, 'quote_requested', `Demande de devis (${reference})`, rawCompany, reference);
-    saveDb(db);
-    return { quote, configurationId: cfgId } as unknown as T;
   }
 
   if (path === '/api/auth/me' && method === 'GET') {

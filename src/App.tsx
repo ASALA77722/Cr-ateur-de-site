@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { PlatformProvider } from './context/PlatformContext';
 import { Navbar } from './components/Navbar';
@@ -43,6 +43,19 @@ const PageLoader: React.FC = () => (
   </div>
 );
 
+const StaticServiceNotice: React.FC = () => (
+  <section className="min-h-[60vh] px-5 py-16 flex items-center justify-center">
+    <div className="max-w-xl w-full rounded-3xl border border-amber-300/20 bg-amber-300/[.05] p-7 sm:p-10 text-center">
+      <h1 className="font-display text-2xl sm:text-3xl font-semibold text-white">Espace professionnel non activé sur cette version</h1>
+      <p className="mt-4 text-sm sm:text-base leading-relaxed text-slate-300">Cette publication GitHub Pages est une version statique. Elle ne fournit pas de comptes serveur, de suivi de commande ni d’administration sécurisée. N’entrez pas de mot de passe ici.</p>
+      <div className="mt-7 flex flex-col sm:flex-row justify-center gap-3">
+        <Link to="/configurateur" className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-slate-950">Découvrir le configurateur</Link>
+        <Link to="/" className="rounded-xl border border-white/15 px-5 py-3 text-sm text-white">Retour à l’accueil</Link>
+      </div>
+    </div>
+  </section>
+);
+
 const AppLayout: React.FC = () => {
   const location = useLocation();
   const isStudioConfigurator = location.pathname.startsWith('/configurateur');
@@ -66,11 +79,11 @@ const AppLayout: React.FC = () => {
             <Route path="/solutions/:sector" element={<PricingPage />} />
             <Route path="/configurateur" element={<ConfiguratorPage />} />
             <Route path="/demo/:slug" element={<DemoSitePage />} />
-            <Route path="/suivi/:token" element={<ProjectTrackingPage />} />
-            <Route path="/connexion" element={<AuthPage />} />
-            <Route path="/inscription" element={<AuthPage />} />
-            <Route path="/espace-client" element={<ClientPortalPage />} />
-            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/suivi/:token" element={import.meta.env.VITE_STATIC_HOST === 'true' ? <StaticServiceNotice /> : <ProjectTrackingPage />} />
+            <Route path="/connexion" element={import.meta.env.VITE_STATIC_HOST === 'true' ? <StaticServiceNotice /> : <AuthPage />} />
+            <Route path="/inscription" element={import.meta.env.VITE_STATIC_HOST === 'true' ? <StaticServiceNotice /> : <AuthPage />} />
+            <Route path="/espace-client" element={import.meta.env.VITE_STATIC_HOST === 'true' ? <StaticServiceNotice /> : <ClientPortalPage />} />
+            <Route path="/admin" element={import.meta.env.VITE_STATIC_HOST === 'true' ? <StaticServiceNotice /> : <AdminPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

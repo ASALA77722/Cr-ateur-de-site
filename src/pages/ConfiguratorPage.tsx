@@ -67,7 +67,7 @@ import type {
 import { LiveSitePreview, PreviewViewport } from '../components/preview/LiveSitePreview';
 import { MiniDesignThumbnail } from '../components/preview/MiniDesignThumbnail';
 import { usePlatform } from '../context/PlatformContext';
-import { apiRequest, uploadFiles } from '../lib/api';
+import { apiRequest, IS_STATIC_HOST, openQuoteEmail, uploadFiles } from '../lib/api';
 
 const DRAFT_STORAGE_KEY = 'av_configurator_draft_v1';
 const CATEGORY_STORAGE_KEY = 'av_configurator_category_v2';
@@ -998,6 +998,30 @@ export const ConfiguratorPage: React.FC = () => {
 
     setSubmittingQuote(true);
     try {
+      if (IS_STATIC_HOST) {
+        const mailOpened = openQuoteEmail(
+          catalog.settings.contactEmail,
+          `Demande de devis web — ${config.company.companyName.trim()}`,
+          [
+            `Entreprise : ${config.company.companyName.trim()}`,
+            `Contact : ${config.company.contactName.trim()}`,
+            `E-mail : ${config.company.email.trim()}`,
+            `Téléphone : ${config.company.phone.trim() || 'Non renseigné'}`,
+            `Secteur : ${config.company.sector.trim() || 'Non renseigné'}`,
+            `Type de site : ${selectedSiteTypeObj.name}`,
+            `Pages : ${config.pages.map((page) => page.title).join(', ')}`,
+            `Options : ${config.features.join(', ') || 'Aucune sélectionnée'}`,
+            `Délai souhaité : ${desiredDeadline}`,
+            '',
+            `Message : ${clientMessage || 'À préciser'}`,
+            '',
+            'Envoyé depuis le configurateur public Atelier Vecteur. Le navigateur ne transmet pas cette demande automatiquement.',
+          ].join('\n')
+        );
+        if (!mailOpened) throw new Error('Aucune adresse de contact valide n’est configurée.');
+        showToast('Votre messagerie va s’ouvrir avec le brief. Vérifiez puis envoyez le message.', 'info');
+        return;
+      }
       const nameToSave =
         projectTitle.trim() ||
         config.company.companyName.trim() ||
