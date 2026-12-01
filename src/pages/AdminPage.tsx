@@ -5,6 +5,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  ClipboardList,
   Download,
   Wallet,
   ExternalLink,
@@ -49,6 +50,8 @@ import type {
   SiteConfigurationData,
   SiteSettings,
   PlatformExpense,
+  ProjectTask,
+  ProjectTaskStatus,
   SiteTypeId,
   DesignStyleId,
   UserProfile,
@@ -63,6 +66,7 @@ type AdminTab =
   | 'orders'
   | 'clients'
   | 'finances'
+  | 'tasks'
   | 'pricing'
   | 'features'
   | 'designs'
@@ -112,6 +116,10 @@ export const AdminPage: React.FC = () => {
   const [finances, setFinances] = useState<AdminFinanceResponse | null>(null);
   const [financeLoading, setFinanceLoading] = useState(false);
   const [financeExporting, setFinanceExporting] = useState(false);
+  const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([]);
+  const [tasksLoading, setTasksLoading] = useState(false);
+  const [taskSaving, setTaskSaving] = useState(false);
+  const [taskForm, setTaskForm] = useState({ orderId: '', title: '', description: '', dueDate: '' });
   const [expenseSaving, setExpenseSaving] = useState(false);
   const [expenseForm, setExpenseForm] = useState({ category: 'Hébergement', description: '', vendor: '', amount: '', incurredOn: new Date().toISOString().slice(0, 10) });
 
@@ -219,9 +227,57 @@ export const AdminPage: React.FC = () => {
     }
   }, [showToast]);
 
+  const loadProjectTasks = useCallback(async () => {
+    setTasksLoading(true);
+    try {
+      const result = await apiRequest<{ tasks: ProjectTask[] }>('/api/admin/project-tasks');
+      setProjectTasks(result.tasks);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Chargement des tâches impossible.', 'error');
+    } finally {
+      setTasksLoading(false);
+    }
+  }, [showToast]);
+
   useEffect(() => {
     if (user?.role === 'admin' && tab === 'finances') void loadFinances();
-  }, [user, tab, loadFinances]);
+    if (user?.role === 'admin' && tab === 'tasks') void loadProjectTasks();
+  }, [user, tab, loadFinances, loadProjectTasks]);
+
+  const handleCreateProjectTask = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setTaskSaving(true);
+    try {
+      await apiRequest('/api/admin/project-tasks', { method: 'POST', body: JSON.stringify({ ...taskForm, orderId: Number(taskForm.orderId) }) });
+      setTaskForm(current => ({ ...current, title: '', description: '', dueDate: '' }));
+      showToast('Tâche ajoutée au projet.', 'success');
+      await loadProjectTasks();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Création de tâche impossible.', 'error');
+    } finally {
+      setTaskSaving(false);
+    }
+  };
+
+  const handleProjectTaskStatus = async (task: ProjectTask, status: ProjectTaskStatus) => {
+    try {
+      const result = await apiRequest<{ task: ProjectTask }>(`/api/admin/project-tasks/${task.id}`, { method: 'PUT', body: JSON.stringify({ title: task.title, description: task.description, dueDate: task.dueDate, status }) });
+      setProjectTasks(current => current.map(item => item.id === task.id ? result.task : item));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Mise à jour impossible.', 'error');
+    }
+  };
+
+  const handleDeleteProjectTask = async (task: ProjectTask) => {
+    if (!window.confirm(`Supprimer la tâche « ${task.title} » ?`)) return;
+    try {
+      await apiRequest(`/api/admin/project-tasks/${task.id}`, { method: 'DELETE' });
+      setProjectTasks(current => current.filter(item => item.id !== task.id));
+      showToast('Tâche supprimée.', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Suppression impossible.', 'error');
+    }
+  };
 
   const handleExportFinances = async () => {
     setFinanceExporting(true);
@@ -643,6 +699,7 @@ export const AdminPage: React.FC = () => {
               { id: 'designs', label: 'Designs', icon: LayoutTemplate },
               { id: 'dashboard', label: 'Statistiques', icon: LayoutDashboard },
               { id: 'finances', label: 'Finances réelles', icon: Wallet },
+              { id: 'tasks', label: 'Tâches projets', icon: ClipboardList },
               {
                 id: 'clients',
                 label: `Clients (${overview?.clients.length ?? 0})`,
@@ -677,6 +734,16 @@ export const AdminPage: React.FC = () => {
         </div>
       ) : (
         <>
+          {tab === 'tasks' && (
+            <section className="space-y-5">
+              <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-display text-xl font-bold text-white">Tâches internes des projets</h2><p className="mt-1 text-xs text-slate-400">Planifiez les actions par commande. Ces tâches sont réservées à l’administration; le client voit le statut global du projet.</p></div><button type="button" onClick={()=>void loadProjectTasks()} className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300">Actualiser</button></div>
+              <div className="grid xl:grid-cols-[minmax(280px,360px)_1fr] gap-5 items-start">
+                <form onSubmit={handleCreateProjectTask} className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-5 space-y-3"><h3 className="font-semibold text-white">Ajouter une tâche</h3><label className="block text-xs text-slate-300">Projet / commande<select required value={taskForm.orderId} onChange={e=>setTaskForm(f=>({...f,orderId:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"><option value="">Choisir une commande…</option>{(overview?.orders||[]).map(order=><option key={order.id} value={order.id}>{order.reference} — {order.projectName} ({order.userName})</option>)}</select></label><label className="block text-xs text-slate-300">Tâche *<input required minLength={2} maxLength={120} value={taskForm.title} onChange={e=>setTaskForm(f=>({...f,title:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"/></label><label className="block text-xs text-slate-300">Détail<textarea maxLength={1200} rows={3} value={taskForm.description} onChange={e=>setTaskForm(f=>({...f,description:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white resize-y"/></label><label className="block text-xs text-slate-300">Échéance<input type="date" value={taskForm.dueDate} onChange={e=>setTaskForm(f=>({...f,dueDate:e.target.value}))} className="mt-1.5 w-full rounded-lg border border-white/10 bg-[#080A12] p-2.5 text-white"/></label><button disabled={taskSaving||!overview?.orders.length} className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-white">{taskSaving?'Enregistrement…':'Ajouter la tâche'}</button>{!overview?.orders.length&&<p className="text-xs text-amber-200">Créez une commande avant de planifier ses tâches.</p>}</form>
+                <div className="space-y-3"><h3 className="font-semibold text-white">Liste de travail ({projectTasks.length})</h3>{tasksLoading?<div className="py-12 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-indigo-400"/></div>:projectTasks.length===0?<div className="rounded-2xl border border-white/10 bg-[#0C0F1A] p-7 text-sm text-slate-400">Aucune tâche enregistrée pour les projets.</div>:projectTasks.map(task=><article key={task.id} className="rounded-xl border border-white/10 bg-[#0C0F1A] p-4"><div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3"><div className="min-w-0"><p className="text-[11px] text-indigo-200">{task.orderReference} · {task.projectName} · {task.clientName}</p><h4 className="mt-1 font-semibold text-white">{task.title}</h4>{task.description&&<p className="mt-1 whitespace-pre-wrap text-xs text-slate-400">{task.description}</p>}{task.dueDate&&<p className={`mt-2 text-xs ${task.status!=='done'&&task.dueDate<new Date().toISOString().slice(0,10)?'text-rose-300':'text-slate-500'}`}>Échéance : {new Date(`${task.dueDate}T00:00:00`).toLocaleDateString('fr-FR')}{task.status!=='done'&&task.dueDate<new Date().toISOString().slice(0,10)?' · en retard':''}</p>}</div><div className="flex shrink-0 items-center gap-2"><select aria-label={`Statut de ${task.title}`} value={task.status} onChange={e=>void handleProjectTaskStatus(task,e.target.value as ProjectTaskStatus)} className="rounded-lg border border-white/10 bg-[#080A12] px-2 py-2 text-xs text-white"><option value="todo">À faire</option><option value="in_progress">En cours</option><option value="done">Terminée</option></select><button type="button" onClick={()=>void handleDeleteProjectTask(task)} aria-label={`Supprimer ${task.title}`} className="rounded-lg border border-rose-400/20 p-2 text-rose-200 hover:bg-rose-400/10"><Trash2 size={14}/></button></div></div></article>)}</div>
+              </div>
+            </section>
+          )}
+
           {tab === 'finances' && (
             <section className="space-y-6">
               {financeLoading && !finances ? <div className="py-12 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-indigo-400"/></div> : finances && <>
