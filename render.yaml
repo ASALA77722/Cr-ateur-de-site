@@ -12,3 +12,7 @@ services:
         value: "production"
       - key: ADMIN_EMAIL
         value: "greg.0110@icloud.com"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

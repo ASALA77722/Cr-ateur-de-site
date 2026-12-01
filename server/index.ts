@@ -3,7 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { restoreRemoteState, startRemoteBackups } from './services/remoteBackupService';
+import { backupRemoteState, restoreRemoteState, startRemoteBackups } from './services/remoteBackupService';
 
 async function bootstrap() {
   // Restore remote snapshots before the SQLite module opens its local file.
@@ -119,6 +119,28 @@ async function bootstrap() {
 
   const httpServer = http.createServer(app);
   httpServer.on('close', stopRemoteBackups);
+  let shuttingDown = false;
+  const shutdown = () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    stopRemoteBackups();
+    const forcedExit = setTimeout(() => process.exit(1), 25_000);
+    forcedExit.unref();
+    httpServer.close(async () => {
+      try {
+        await backupRemoteState(db);
+        console.info('[Backup] Snapshot final tenté avant arrêt.');
+      } catch (error) {
+        console.error('[Backup] Snapshot final échoué :', error);
+      } finally {
+        db.close();
+        clearTimeout(forcedExit);
+        process.exit(0);
+      }
+    });
+  };
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {

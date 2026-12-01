@@ -52,6 +52,11 @@ const AppLayout: React.FC = () => {
     <div className="min-h-dvh flex flex-col bg-[#07080D] text-[#F4F6FB]">
       <ScrollManager />
       {!isDemoRoute && <Navbar />}
+      {import.meta.env.VITE_STATIC_HOST === 'true' && !isDemoRoute && (
+        <aside role="status" className="border-b border-amber-300/20 bg-amber-300/[.07] px-4 py-2.5 text-center text-xs leading-relaxed text-amber-100/90">
+          Version de démonstration statique : les données restent dans ce navigateur et ne sont pas synchronisées. N’y saisissez pas d’informations confidentielles ou réelles de clients.
+        </aside>
+      )}
       <main className="flex-1">
         <Suspense fallback={<PageLoader />}>
           <Routes>
