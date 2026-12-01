@@ -115,6 +115,8 @@ export function initDatabase(): void {
       email TEXT NOT NULL DEFAULT '',
       phone TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'prospect' CHECK (status IN ('prospect', 'client', 'inactive')),
+      lead_source TEXT NOT NULL DEFAULT '',
+      next_follow_up TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -234,6 +236,12 @@ export function initDatabase(): void {
       created_at TEXT NOT NULL
     );
   `);
+
+  const crmColumns = new Set(
+    (db.prepare(`PRAGMA table_info(crm_contacts)`).all() as { name: string }[]).map((column) => column.name)
+  );
+  if (!crmColumns.has('lead_source')) db.exec(`ALTER TABLE crm_contacts ADD COLUMN lead_source TEXT NOT NULL DEFAULT ''`);
+  if (!crmColumns.has('next_follow_up')) db.exec(`ALTER TABLE crm_contacts ADD COLUMN next_follow_up TEXT NOT NULL DEFAULT ''`);
 
   const now = new Date().toISOString();
 

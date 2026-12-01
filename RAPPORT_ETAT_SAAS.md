@@ -22,7 +22,7 @@ Points de risque et limites confirmés dans les fichiers de configuration/docume
 ### CRM de contacts
 - Table SQLite et index dédiés.
 - API authentifiée de lecture/création/modification/suppression, validation des champs et filtrage par identifiant utilisateur.
-- Interface responsive dans l’espace client : formulaire, statuts, notes, actualisation, modification et suppression confirmée, avec recherche texte et filtre par statut.
+- Interface responsive dans l’espace client : formulaire, statuts, notes, actualisation, modification et suppression confirmée, avec recherche texte et filtre par statut, origine du lead et prochaine date de relance (retards signalés dans l’interface, sans notification automatique).
 - Périmètre volontairement limité à un carnet de contacts : pas de pipeline automatisé, relances, segmentation avancée ni synchronisation externe.
 
 ### Vue financière administrateur
@@ -55,7 +55,7 @@ Réussis sur le code livré :
 - `GITHUB_PAGES=true VITE_STATIC_HOST=true npm run build`.
 - `git diff --check`.
 - `npm audit` et `npm audit --omit=dev` : zéro vulnérabilité signalée dans l’arbre verrouillé au moment du contrôle; ce résultat n’est pas un audit de code/exécution.
-- Tests HTTP avec bases temporaires isolées : CRUD CRM et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
+- Tests HTTP avec bases temporaires isolées : CRUD CRM, migration de table CRM préexistante sans perte, validation/export des dates de relance et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe; téléversement servi via token valide, refus d’accès sans token/avec token invalide et expiration après sept jours.
 - Intégration continue et publication GitHub Pages après fusion : réussies. La CI émet un avertissement de dépréciation Node 20 dans des actions GitHub utilisant des actions dont la cible est Node 20, forcées à Node 24 par le runner.
 
 **Non testé** : paiement Stripe de bout en bout, webhook réellement reçu par Stripe, NOWPayments, envoi d’e-mails/webhooks externes, restauration d’une sauvegarde Supabase, fonctionnement avec stockage durable hébergeur, tests d’intrusion, tests navigateur/a11y automatisés ou revue juridique.

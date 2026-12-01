@@ -432,6 +432,8 @@ export interface CrmContact {
   email: string;
   phone: string;
   status: CrmContactStatus;
+  leadSource: string;
+  nextFollowUp: string;
   notes: string;
   createdAt: string;
   updatedAt: string;

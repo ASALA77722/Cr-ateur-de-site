@@ -10,7 +10,7 @@ Rapport détaillé d’audit, d’avancement, de tests, de sécurité, de déplo
 - React 19 + TypeScript + Vite côté navigateur; Express 4 et SQLite (`node:sqlite`) côté serveur (Node.js >= 22.5 requis).
 - Site vitrine, démonstrations de modèles et configurateur multi-étapes avec aperçu responsive, champs de brief, prix estimé et envoi de demande.
 - Comptes client et espace de suivi pour configurations, devis, commandes et activités; console d’administration protégée par rôle pour le catalogue et les projets.
-- Carnet CRM de base réservé aux comptes authentifiés : création, consultation, modification, statut et suppression des contacts, avec isolation des données par utilisateur.
+- Carnet CRM réservé aux comptes authentifiés : gestion et filtrage des contacts, origine du lead, notes et date de relance avec signalement des retards, avec isolation des données par utilisateur.
 - Export JSON des données applicatives du compte (profil, configurations, devis, commandes, CRM, historique) depuis l’espace client; les fichiers téléversés ne sont pas inclus.
 - Vue financière administrateur calculée depuis les commandes payées/en attente/remboursées, avec saisie manuelle des dépenses; le solde affiché n’est pas un bénéfice net et les revenus SaaS non intégrés sont signalés comme non mesurés.
 - Téléversement de documents avec limites de taille/extensions et de fréquence; nouveaux fichiers servis par URL porteuse à jeton, plutôt qu’en exposition statique du dossier; journalisation métier dans SQLite. Les liens bearer expirent après 7 jours, mais restent partageables pendant cette période; la révocation immédiate/suppression depuis l’interface n’est pas disponible.
