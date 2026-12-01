@@ -4,6 +4,8 @@ Application web existante de création de sites sur mesure, complétée par un p
 
 ## État fonctionnel
 
+Rapport détaillé d’audit, d’avancement, de tests, de sécurité, de déploiement et de limites : [RAPPORT_ETAT_SAAS.md](./RAPPORT_ETAT_SAAS.md).
+
 **Déjà implémenté dans ce dépôt**
 - React 19 + TypeScript + Vite côté navigateur; Express 4 et SQLite (`node:sqlite`) côté serveur (Node.js >= 22.5 requis).
 - Site vitrine, démonstrations de modèles et configurateur multi-étapes avec aperçu responsive, champs de brief, prix estimé et envoi de demande.

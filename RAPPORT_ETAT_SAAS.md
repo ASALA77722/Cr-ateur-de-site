@@ -1,0 +1,106 @@
+# Rapport d’audit et d’avancement — Atelier Vecteur
+
+**État vérifié le 1er décembre 2026** · dépôt `ASALA77722/Cr-ateur-de-site` · branche de travail `arena/16327125-cr-ateur-de-site`.
+
+> Ce rapport décrit le dépôt et les vérifications réellement effectuées. Il ne certifie ni conformité juridique, ni sécurité de production, ni disponibilité commerciale. La demande de transformer le produit en SaaS complet n’est **pas terminée** : plusieurs grands modules restent absents.
+
+## 1. Audit du socle existant
+
+Le projet est une application React 19 / TypeScript / Vite, avec serveur Express et base SQLite (`node:sqlite`, Node >= 22.5). Il existe une version statique GitHub Pages et une application serveur distincte; le bundle statique ne peut pas exécuter les API Express.
+
+Fonctions déjà présentes avant cette série : vitrine, modèles de sites, configurateur multi-étapes et aperçu, prix indicatif, sauvegarde de configurations, demandes de devis, commandes et statuts de projet, authentification client/admin, espace client, catalogue administrable, dépôt de fichiers, notifications conditionnelles, connecteurs de paiement préparés et sauvegarde Supabase facultative.
+
+Points de risque et limites confirmés dans les fichiers de configuration/documents :
+- Le service Render déclaré est sur offre gratuite et sans volume persistant défini. La base locale et les fichiers peuvent être perdus lors d’un redémarrage/déploiement.
+- Les sauvegardes distantes Supabase sont inactives tant que `SUPABASE_URL` et `SUPABASE_SERVICE_ROLE_KEY` ne sont pas configurées. Un snapshot périodique n’est pas une base distante ni une garantie sans perte.
+- Stripe et NOWPayments nécessitent des clés et des tests en mode adéquat; aucun compte/secret n’a été configuré ou utilisé ici.
+- L’export JSON du compte exclut les fichiers téléversés. Rétention, effacement, récupération du mot de passe, mentions légales et politique de confidentialité restent à finaliser.
+- La tarification de prestations demeure configurable et indicative; un devis accepté et les modalités contractuelles restent à confirmer avant engagement.
+
+## 2. Changements réalisés et intégrés à `main`
+
+### CRM de contacts
+- Table SQLite et index dédiés.
+- API authentifiée de lecture/création/modification/suppression, validation des champs et filtrage par identifiant utilisateur.
+- Interface responsive dans l’espace client : formulaire, statuts, notes, actualisation, modification et suppression confirmée.
+- Périmètre volontairement limité à un carnet de contacts : pas de pipeline automatisé, relances, segmentation avancée ni synchronisation externe.
+
+### Vue financière administrateur
+- Agrégats calculés à partir du statut des commandes : encaissé, en attente, remboursements enregistrés et commandes payées.
+- Saisie manuelle et suppression de dépenses, stockées en centimes dans SQLite.
+- L’interface qualifie le solde « après dépenses saisies » de montant brut, et avertit que frais non saisis, taxes, charges et revenus SaaS ne sont pas pris en compte. Ce n’est ni un compte de résultat ni un outil de comptabilité.
+
+### Export des données personnelles
+- Endpoint authentifié fournissant un JSON de profil, configurations, devis, commandes, contacts CRM et historique.
+- Réponse marquée `no-store`; aucun hash de mot de passe, identifiant de session ou identifiant de session Stripe n’est inclus.
+- Bouton de téléchargement dans le profil client. Le JSON indique explicitement que les fichiers téléversés ne sont pas compris.
+
+### Durcissement des paiements et sessions
+- Webhook Stripe : signature vérifiée, tolérance anti-rejeu de cinq minutes, prise en charge des signatures `v1` multiples lors d’une rotation de clé.
+- Une commande n’est marquée payée que si Stripe indique une session Checkout achevée et payée en EUR, avec l’identifiant de session enregistré et le montant exact attendu. L’écriture est idempotente pour les retries.
+- Après changement de mot de passe client, les autres sessions sont révoquées et la session courante conservée.
+- Tests unitaires permanents ajoutés pour les signatures webhook et exécutés dans la CI.
+
+### Documentation et honnêteté produit
+- README et rapport explicitent la séparation entre serveur et GitHub Pages, les dépendances de déploiement, les limites de la version statique et les modules non activés.
+- Les hypothèses de tarification SaaS ne sont pas présentées comme des offres achetables.
+
+## 3. Vérifications réellement exécutées
+
+Réussis sur le code livré :
+- `npm test` : 3 tests unitaires sur la signature Stripe (signature valide/rotation, signature expirée, signatures invalides ou mal formées).
+- `npm run typecheck`.
+- `npm run build` (bundle serveur et interface).
+- `GITHUB_PAGES=true VITE_STATIC_HOST=true npm run build`.
+- `git diff --check`.
+- Tests HTTP avec bases temporaires isolées : CRUD CRM et refus d’accès inter-comptes; accès financier réservé à l’admin, création/suppression de dépense, validation de date et calcul en centimes; export authentifié sans champs de secret et avec cache désactivé; révocation des sessions après changement de mot de passe.
+- Intégration continue et publication GitHub Pages après fusion : réussies. La CI émet un avertissement de dépréciation Node 20 dans des actions GitHub utilisant des actions dont la cible est Node 20, forcées à Node 24 par le runner.
+
+**Non testé** : paiement Stripe de bout en bout, webhook réellement reçu par Stripe, NOWPayments, envoi d’e-mails/webhooks externes, restauration d’une sauvegarde Supabase, fonctionnement avec stockage durable hébergeur, tests d’intrusion, tests navigateur/a11y automatisés ou revue juridique.
+
+## 4. Modules du cahier des charges non livrés
+
+Le travail livré ne constitue pas un SaaS complet. Restent notamment à développer/configurer :
+- abonnements, facturation récurrente, gestion de quotas/crédits et portail de paiement SaaS;
+- génération IA et coûts/limites par fournisseur;
+- factures conformes et grand livre comptable, rapprochement bancaire, TVA et déclarations;
+- vraie boutique e-commerce et réservations, catalogue et commandes dédiés pour les sites créés;
+- éditeur graphique et export de créations;
+- marketplace, partenaires vérifiés, affiliations et calcul des commissions;
+- pipeline commercial CRM avancé, automations et relances;
+- publication/hébergement effectifs des sites clients et gestion de domaines;
+- workflow de suppression/anonymisation et rétention des données, récupération de mot de passe, export des fichiers;
+- paramétrage de production des prestataires externes et preuve de tests en environnement de test/production.
+
+Aucune intégration, commission, transaction, preuve sociale ou performance commerciale non constatée n’est revendiquée.
+
+## 5. Prix et budget
+
+Les valeurs initiales des prestations dans `shared/defaults.ts` sont des **prix catalogue de lancement modifiables**, non des ventes constatées : Essentiel **349 €**, Professionnel **690 €**, Premium **1 190 €**, Sur mesure **à partir de 1 490 € / sur devis**. La configuration par défaut les décrit comme prix HT; vérifier le catalogue et les obligations de l’éditeur avant toute publication commerciale. Une base déjà initialisée peut garder ses propres prix.
+
+La page Tarifs affiche aussi des hypothèses d’abonnement : Gratuit 0 €, Starter 9,90 €/mois, Pro 19,90 €/mois, Business 39,90 €/mois; elles sont explicitement non commercialisées, sans gestion d’abonnement ni quotas. Son simulateur est une formule illustrative (nombre de sites × 690 € + abonnements × montant moyen), sans coûts, taxes, impayés ou conversion; le nombre de visiteurs n’influence pas le résultat.
+
+Budget dépensé pour ces interventions : **0 €**. Aucun compte payant, clé ou service externe n’a été activé. La mise en production pourra exiger des coûts d’hébergement durable, stockage, domaines, frais de paiement, fournisseur IA ou e-mail; leur sélection et souscription nécessitent validation préalable.
+
+## 6. Sécurité, données et exploitation
+
+- Secrets doivent rester dans variables d’environnement privées; ne pas committer de clés, mots de passe, données bancaires ou secrets d’API.
+- Une mise en production exige notamment un mot de passe administrateur long et unique (12 caractères minimum), configuration TLS/HTTPS, stockage durable, sauvegarde hors site et test de restauration.
+- Les tests ne remplacent ni audit de sécurité indépendant ni validation de conformité RGPD/comptable par un professionnel.
+- GitHub Pages sert une démonstration statique : pas d’API serveur ni de persistance distante pour les fonctionnalités CRM/financières/export.
+- Aucun abonnement, paiement SaaS, fournisseur IA, e-mail transactionnel, marketplace ou notification externe n’est actif par défaut.
+
+## 7. Déploiement et suites conseillées
+
+La publication GitHub Pages a réussi après les changements. Le serveur Express est une cible séparée (Render déclaré); son stockage gratuit n’est pas durable selon la configuration actuellement suivie. Avant d’utiliser des données clients réelles : choisir/autoriser un hébergement avec stockage persistant, configurer des sauvegardes privées et vérifier une restauration, configurer les secrets et URLs publiques, tester Stripe en mode test, auditer l’accès aux fichiers, rédiger les documents juridiques et établir les règles de conservation/suppression.
+
+Priorités proposées, sous réserve des comptes et décisions requis :
+1. stockage persistant et restauration de sauvegarde vérifiée;
+2. audit sécurité ciblé (sessions, uploads, CORS/CSRF, permissions, dépendances et journaux) et automatisation des tests d’API;
+3. politique de confidentialité, mentions légales, durée de rétention et procédure de suppression/export complète;
+4. tester le parcours demande → devis → acceptation → paiement → remboursement en environnement Stripe de test;
+5. décider du périmètre de facturation/TVA et du CRM avant de développer les abonnements, l’IA, la boutique ou la marketplace.
+
+## Références de livraison
+
+Les PR intégrées durant cette continuation : #22 CRM, #23 vue financière, #24 export, #25 sécurité webhook Stripe, #26 tests CI, #27 révocation des sessions. Vérifier les workflows GitHub avant chaque nouvelle mise en production; l’URL du site statique connue est <https://asala77722.github.io/Cr-ateur-de-site/>.
