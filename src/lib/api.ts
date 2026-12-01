@@ -11,7 +11,15 @@ export class ApiError extends Error {
   }
 }
 
-const IS_STATIC_HOST = import.meta.env.VITE_STATIC_HOST === 'true';
+export const IS_STATIC_HOST = import.meta.env.VITE_STATIC_HOST === 'true';
+
+export function openQuoteEmail(to: string, subject: string, body: string): boolean {
+  const recipient = to.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return false;
+  const url = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  window.location.href = url;
+  return true;
+}
 
 export async function apiRequest<T>(
   path: string,

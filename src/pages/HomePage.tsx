@@ -44,7 +44,7 @@ import type {
 } from '../../shared/types';
 import { LiveSitePreview, PreviewViewport } from '../components/preview/LiveSitePreview';
 import { MiniDesignThumbnail } from '../components/preview/MiniDesignThumbnail';
-import { apiRequest } from '../lib/api';
+import { apiRequest, IS_STATIC_HOST, openQuoteEmail } from '../lib/api';
 
 const DRAFT_STORAGE_KEY = 'av_configurator_draft_v1';
 
@@ -185,6 +185,28 @@ export const HomePage: React.FC = () => {
       baseCfg.company.email = contactEmail.trim();
       baseCfg.company.phone = contactPhone.trim();
       baseCfg.company.sector = contactSector.trim();
+
+      if (IS_STATIC_HOST) {
+        const mailOpened = openQuoteEmail(
+          settings.contactEmail,
+          `Demande de projet web — ${contactCompany.trim()}`,
+          [
+            `Entreprise : ${contactCompany.trim()}`,
+            `Contact : ${contactPerson.trim()}`,
+            `E-mail : ${contactEmail.trim()}`,
+            `Téléphone : ${contactPhone.trim() || 'Non renseigné'}`,
+            `Secteur : ${contactSector.trim() || 'Non renseigné'}`,
+            '',
+            'Besoin :',
+            contactNotes.trim() || 'À préciser',
+            '',
+            'Envoyé depuis le configurateur public Atelier Vecteur.',
+          ].join('\n')
+        );
+        if (!mailOpened) throw new Error('Aucune adresse de contact valide n’est configurée.');
+        showToast('Votre messagerie va s’ouvrir. Vérifiez puis envoyez le message : il n’est pas transmis automatiquement.', 'info');
+        return;
+      }
 
       const res = await apiRequest<{
         quote: QuoteRecord;
