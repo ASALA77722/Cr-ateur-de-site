@@ -20,6 +20,8 @@ import type {
   FeatureCatalogItem,
   InternalNote,
   PlatformExpense,
+  ProjectTask,
+  ProjectTaskStatus,
   OrderRecord,
   PricingTier,
   QuoteRecord,
@@ -114,6 +116,76 @@ adminRouter.delete('/finances/expenses/:id', (req, res) => {
   const result = db.prepare(`DELETE FROM platform_expenses WHERE id = ?`).run(id);
   if (Number(result.changes) === 0) { res.status(404).json({ error: 'Dépense introuvable.' }); return; }
   logUserActivity(req.user!.id, 'platform_expense_deleted', 'Dépense supprimée', `EXP-${id}`);
+  res.json({ ok: true });
+});
+
+type ProjectTaskRow = { id: number; order_id: number; orderReference: string; projectName: string; clientName: string; title: string; description: string; status: ProjectTaskStatus; due_date: string; created_at: string; updated_at: string };
+function projectTaskQuery() {
+  return `SELECT t.id, t.order_id, o.reference AS orderReference, o.project_name AS projectName,
+    u.full_name AS clientName, t.title, t.description, t.status, t.due_date,
+    t.created_at, t.updated_at
+    FROM project_tasks t JOIN orders o ON o.id = t.order_id JOIN users u ON u.id = o.user_id`;
+}
+function mapProjectTask(row: ProjectTaskRow): ProjectTask {
+  return { id: row.id, orderId: row.order_id, orderReference: row.orderReference,
+    projectName: row.projectName, clientName: row.clientName, title: row.title,
+    description: row.description, status: row.status, dueDate: row.due_date,
+    createdAt: row.created_at, updatedAt: row.updated_at };
+}
+function parseProjectTask(body: Record<string, unknown>) {
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const description = typeof body.description === 'string' ? body.description.trim() : '';
+  const dueDate = typeof body.dueDate === 'string' ? body.dueDate.trim() : '';
+  const status = body.status === undefined ? 'todo' : body.status;
+  if (title.length < 2 || title.length > 120 || description.length > 1200) throw new Error('Titre ou description invalide.');
+  if (status !== 'todo' && status !== 'in_progress' && status !== 'done') throw new Error('Statut de tâche invalide.');
+  if (dueDate) {
+    const parsed = new Date(`${dueDate}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate) || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0,10) !== dueDate) throw new Error('Date d’échéance invalide.');
+  }
+  return { title, description, dueDate, status } as {title:string;description:string;dueDate:string;status:ProjectTaskStatus};
+}
+
+adminRouter.get('/project-tasks', (_req, res) => {
+  const rows = db.prepare(`${projectTaskQuery()} ORDER BY CASE WHEN t.due_date = '' THEN 1 ELSE 0 END, t.due_date ASC, t.created_at DESC`).all() as unknown as ProjectTaskRow[];
+  res.json({ tasks: rows.map(mapProjectTask) });
+});
+
+adminRouter.post('/project-tasks', (req, res) => {
+  const orderId = Number(req.body?.orderId);
+  if (!Number.isSafeInteger(orderId) || orderId <= 0 || !db.prepare(`SELECT id FROM orders WHERE id = ?`).get(orderId)) {
+    res.status(400).json({ error: 'Commande associée invalide.' }); return;
+  }
+  let task: ReturnType<typeof parseProjectTask>;
+  try { task = parseProjectTask(req.body || {}); }
+  catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Tâche invalide.' }); return; }
+  const now = new Date().toISOString();
+  const result = db.prepare(`INSERT INTO project_tasks (order_id, created_by, title, description, status, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(orderId, req.user!.id, task.title, task.description, task.status, task.dueDate, now, now);
+  logUserActivity(req.user!.id, 'project_task_created', `Tâche ajoutée : ${task.title}`, `Commande ${orderId}`);
+  const row = db.prepare(`${projectTaskQuery()} WHERE t.id = ?`).get(Number(result.lastInsertRowid)) as unknown as ProjectTaskRow;
+  res.status(201).json({ task: mapProjectTask(row) });
+});
+
+adminRouter.put('/project-tasks/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: 'Identifiant invalide.' }); return; }
+  if (!db.prepare(`SELECT id FROM project_tasks WHERE id = ?`).get(id)) { res.status(404).json({ error: 'Tâche introuvable.' }); return; }
+  let task: ReturnType<typeof parseProjectTask>;
+  try { task = parseProjectTask(req.body || {}); }
+  catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : 'Tâche invalide.' }); return; }
+  db.prepare(`UPDATE project_tasks SET title = ?, description = ?, status = ?, due_date = ?, updated_at = ? WHERE id = ?`)
+    .run(task.title, task.description, task.status, task.dueDate, new Date().toISOString(), id);
+  const row = db.prepare(`${projectTaskQuery()} WHERE t.id = ?`).get(id) as unknown as ProjectTaskRow;
+  res.json({ task: mapProjectTask(row) });
+});
+
+adminRouter.delete('/project-tasks/:id', (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) { res.status(400).json({ error: 'Identifiant invalide.' }); return; }
+  const result = db.prepare(`DELETE FROM project_tasks WHERE id = ?`).run(id);
+  if (!Number(result.changes)) { res.status(404).json({ error: 'Tâche introuvable.' }); return; }
+  logUserActivity(req.user!.id, 'project_task_deleted', 'Tâche de projet supprimée', `ID ${id}`);
   res.json({ ok: true });
 });
 

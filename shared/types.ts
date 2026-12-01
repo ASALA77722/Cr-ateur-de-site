@@ -403,6 +403,22 @@ export interface OrderRecord {
   updatedAt: string;
 }
 
+export type ProjectTaskStatus = 'todo' | 'in_progress' | 'done';
+
+export interface ProjectTask {
+  id: number;
+  orderId: number;
+  orderReference: string;
+  projectName: string;
+  clientName: string;
+  title: string;
+  description: string;
+  status: ProjectTaskStatus;
+  dueDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface PlatformExpense {
   id: number;
   category: string;
